@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,8 @@ class FakeEncryptedPayloadStore:
         self.payloads = {}
 
     def put_encrypted_payload(self, owner_account_id, source_session_id, plaintext):
-        ref = f"opaque://{owner_account_id}/{source_session_id}"
+        digest = hashlib.sha256(plaintext).hexdigest()
+        ref = f"opaque://{owner_account_id}/{source_session_id}/{digest}"
         self.payloads[ref] = plaintext
         return ref
 
@@ -41,6 +43,25 @@ class SharedSessionServiceTests(unittest.TestCase):
         read_back = self.service.read("account-a", metadata.record_id)
         self.assertEqual(read_back.payload, b'{"messages":[1,2]}')
         self.assertEqual(read_back.metadata.owner_account_id, "account-b")
+
+    def test_historical_revision_remains_readable_after_session_update(self):
+        original = self.service.publish(
+            "account-b", "session-versioned", "Original title", b"version one"
+        )
+        updated = self.service.publish(
+            "account-b", "session-versioned", "Updated title", b"version two"
+        )
+        self.assertEqual(original.record_id, updated.record_id)
+        revisions = self.registry.list_accessible_session_revisions(
+            "account-a", original.record_id
+        )
+        self.assertEqual(len(revisions), 1)
+        self.assertEqual(revisions[0].owner_account_id, "account-b")
+        previous = self.service.read_revision("account-a", revisions[0].revision_id)
+        self.assertEqual(previous.payload, b"version one")
+        self.assertEqual(previous.metadata.title, "Original title")
+        current = self.service.read("account-a", updated.record_id)
+        self.assertEqual(current.payload, b"version two")
 
     def test_search_finds_other_account_sessions(self):
         self.service.publish("account-b", "session-2", "Shared project notes", b"payload")
