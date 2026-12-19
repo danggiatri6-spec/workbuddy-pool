@@ -22,9 +22,18 @@ concurrency:
 
 jobs:
   import:
-    if: ${{ inputs.confirm_import == 'IMPORT_SHIFT_8965F97' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Validate explicit import confirmation
+        shell: bash
+        env:
+          CONFIRM_IMPORT: ${{ inputs.confirm_import }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIRM_IMPORT" != "IMPORT_SHIFT_8965F97" ]]; then
+            echo "Import not started: exact confirmation string is required." >&2
+            exit 1
+          fi
       - name: Validate target branch
         shell: bash
         env:
