@@ -63,6 +63,19 @@ class SharedSessionServiceTests(unittest.TestCase):
         current = self.service.read("account-a", updated.record_id)
         self.assertEqual(current.payload, b"version two")
 
+    def test_republishing_identical_session_does_not_create_revision(self):
+        first = self.service.publish(
+            "account-b", "session-stable", "Same title", b"same payload"
+        )
+        second = self.service.publish(
+            "account-b", "session-stable", "Same title", b"same payload"
+        )
+        self.assertEqual(first.record_id, second.record_id)
+        self.assertEqual(
+            self.registry.list_accessible_session_revisions("account-a", first.record_id),
+            [],
+        )
+
     def test_search_finds_other_account_sessions(self):
         self.service.publish("account-b", "session-2", "Shared project notes", b"payload")
         results = self.service.search("account-a", query="project")
