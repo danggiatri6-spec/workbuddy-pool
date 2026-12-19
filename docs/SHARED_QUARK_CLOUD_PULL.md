@@ -12,12 +12,17 @@ tokens are never stored in this database. A different Quark identity is rejected
 until an explicit unlink/rebind flow is designed.
 
 Each WorkBuddy account receives a randomly generated opaque remote prefix that
-is persisted in the registry and reused on later registrations:
+is persisted in the registry and reused on later registrations. This is a storage
+and ownership namespace, **not a read-permission boundary**:
 
 `BuddyPool/accounts/<random-opaque-namespace>/`
 
 The original WorkBuddy account identifier is not embedded or hashed into the remote path.
-Every account also retains its own cloud-computer profile mapping.
+Every account also retains its own cloud-computer profile mapping. Any registered
+WorkBuddy account can enumerate and read every other registered account's binding
+metadata through `list_accessible_bindings(requesting_account_id)` and
+`get_accessible_binding(requesting_account_id, owner_account_id)`. The source
+account remains visible as the owner of each backup.
 
 ## Automatic account discovery and pull scheduling
 
@@ -73,3 +78,10 @@ The WorkBuddy cloud-computer runtime must be able to run an authorized BuddyPool
 pull agent or expose a supported persistent file/API integration. Until that is
 verified against the actual WorkBuddy cloud-computer product, automatic remote
 transfer and restore must not be reported as complete.
+
+
+## Shared read policy and restore boundaries
+
+Account switching changes the active WorkBuddy identity only; it must not filter the shared data pool down to that account's own records. `owner_account_id` and the opaque Quark prefix identify where a record came from and which account's backup namespace it belongs to. They do not deny another registered account read access. The current registry implements cross-account binding discovery; full conversation-content indexing/search across all namespaces is a subsequent integration step and is not yet implemented by this registry.
+
+Cross-account read does not automatically grant cross-account mutation, deletion, overwrite or restore. A restore must separately name its source owner and destination cloud profile, show a dry-run, and preserve a rollback point. The current pull worker restores a backup into the cloud profile mapped to that backup's account; it does not yet implement cross-account copy/merge into a different destination profile.
