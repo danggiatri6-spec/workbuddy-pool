@@ -6,6 +6,9 @@ idempotent, so a missed filesystem notification cannot permanently miss an accou
 """
 from __future__ import annotations
 
+import argparse
+import logging
+import signal
 import threading
 import time
 from dataclasses import dataclass
@@ -61,3 +64,43 @@ class AccountFileWatcher:
                 else:
                     raise
             stop_event.wait(interval_seconds)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Watch WorkBuddy Shift accounts.json and queue shared-Quark cloud pulls"
+    )
+    parser.add_argument("--accounts-file", required=True, help="Path to Shift accounts.json")
+    parser.add_argument("--registry", required=True, help="BuddyPool SQLite registry path")
+    parser.add_argument("--interval", type=float, default=5.0)
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    registry = SharedQuarkRegistry(args.registry)
+    watcher = AccountFileWatcher(args.accounts_file, registry)
+    stop = threading.Event()
+
+    def request_stop(_signum, _frame):
+        stop.set()
+
+    signal.signal(signal.SIGINT, request_stop)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, request_stop)
+
+    def report(cycle: WatchCycle):
+        result = cycle.result
+        logging.info(
+            "accounts=%d queued=%d awaiting_shared_quark=%d",
+            result.discovered, result.queued, result.awaiting_quark_auth,
+        )
+
+    def report_error(exc: Exception):
+        logging.warning("account index scan failed; will retry: %s", exc)
+
+    watcher.run(stop, interval_seconds=args.interval,
+                on_cycle=report, on_error=report_error)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
