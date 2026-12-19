@@ -31,7 +31,7 @@ BuddyPool should improve on this by using a safe append cursor when the file is 
 
 - **Shift Rust workspace:** remains the desktop/account/session engine and source of account identity.
 - **BuddyPool local backup engine:** read-only WorkBuddy data collector plus snapshot/change detector; must not become a second account/session manager.
-- **Backup format:** immutable encrypted snapshot manifests and content-addressed chunks.
+- **Backup format:** immutable encrypted snapshot manifests and content-addressed chunks, indexed in one shared pool. Source `owner_account_id` is provenance metadata, not a cross-account read restriction.
 - **Quark adapter:** only netdisk target in this phase; provider transport is isolated from transcript parsing. Official Quark Skill is the first supported handoff; direct background upload stays disabled until a documented supported API/SDK is verified.
 - **Cloud-computer connector:** separate consumer of already-uploaded BuddyPool data. It must not depend on the personal PC being online after upload verification.
 
@@ -84,7 +84,7 @@ Messages with stable upstream IDs should use those IDs. If source IDs are absent
 
 ## Snapshot and Quark package layout
 
-Each backup generation is immutable:
+Each backup generation is immutable and discoverable to every registered WorkBuddy account:
 ```text
 BuddyPool/
   accounts/<opaque-account-id>/
@@ -116,11 +116,11 @@ The Quark provider stores these packages as opaque encrypted files. It does not 
 - Edited historical messages create a new version; keep old version recoverable.
 - Concurrent title/metadata changes become explicit conflicts or versioned alternatives; no silent last-writer-wins for destructive edits.
 - Deletion is a tombstone, not immediate physical erasure. Restore can recover a deleted entity within retention.
-- Distinct account profiles must never be merged because display names happen to match.
+- Distinct WorkBuddy identities and authentication profiles must never be merged because display names happen to match. Their conversation/backup records remain readable through the shared pool, with original owner attribution preserved.
 
 ## Security and privacy
 
-- Opt-in per account and per dataset.
+- Collection/upload consent is managed for the source account and dataset; once stored in the shared pool, registered accounts may read it. Do not confuse collection consent with cross-account read authorization.
 - Client-side encryption before any Quark upload; key recovery must be explicit and tested.
 - Secrets and credentials are excluded at collection time, not merely hidden in UI.
 - Use OS secure storage for encryption keys and provider authorization.
@@ -155,3 +155,8 @@ The Quark provider stores these packages as opaque encrypted files. It does not 
 - Full SessionSync server/browser UI import.
 - Automatic synchronization of WorkBuddy authentication credentials.
 - Claiming true append-only incremental parsing for files that have not passed append-only validation.
+
+
+## Shared-pool access rule
+
+The active WorkBuddy login is not a filter for conversation discovery. A registered account can search and read records owned by any other registered account. Every indexed session/message/attachment must carry its original `owner_account_id`, stable source IDs and source namespace. The owner field supports attribution, source routing and recovery; it must not be used as an implicit read ACL. Write, delete, overwrite and restore-to-another-account permissions remain separate policy decisions.
