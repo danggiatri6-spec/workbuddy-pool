@@ -1,0 +1,241 @@
+//! Versioned, read-only WorkBuddy session snapshot packages.
+//!
+//! The package is a directory so large JSONL files are streamed rather than loaded
+//! into memory. It is an export artifact, not a restore implementation.
+
+use super::{snapshot_workbuddy_db, SessionPaths};
+use crate::modules::{process, session_link};
+use crate::modules::variant::WbVariant;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
+use uuid::Uuid;
+
+const SNAPSHOT_FORMAT: u32 = 1;
+const DATABASE_FILE: &str = "workbuddy.db";
+const MANIFEST_FILE: &str = "manifest.json";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotFile {
+    pub path: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSnapshotManifest {
+    pub format_version: u32,
+    pub snapshot_id: String,
+    pub source_variant: String,
+    pub created_at: i64,
+    pub database: SnapshotFile,
+    pub session_bodies: Vec<SnapshotFile>,
+}
+
+/// Export one variant into a new, never-overwritten package directory.
+///
+/// The WorkBuddy process is checked both before and after acquiring Shift's
+/// existing variant operation lock. The database is snapshotted with SQLite's
+/// online backup API; JSONL bodies are copied and hashed in bounded memory.
+pub fn create_session_snapshot(
+    variant: WbVariant,
+    destination: &Path,
+) -> Result<SessionSnapshotManifest, String> {
+    if process::is_workbuddy_running(variant) {
+        return Err("WorkBuddy 正在运行，已阻止会话快照；请退出后重试".to_string());
+    }
+
+    let paths = SessionPaths::for_variant(variant);
+    let _operation_lock = session_link::try_acquire_variant_ops_lock(&paths, variant)?;
+
+    if process::is_workbuddy_running(variant) {
+        return Err("WorkBuddy 已启动，已取消会话快照；请退出后重试".to_string());
+    }
+    if destination.exists() {
+        return Err("快照目标已存在，拒绝覆盖".to_string());
+    }
+    if !paths.projects_dir().is_dir() {
+        return Err("WorkBuddy projects 目录不存在，无法创建完整快照".to_string());
+    }
+
+    fs::create_dir_all(destination.parent().ok_or("快照目标缺少父目录")?)
+        .map_err(|e| format!("快照父目录创建失败：{e}"))?;
+    fs::create_dir(destination).map_err(|e| format!("快照目录创建失败：{e}"))?;
+
+    let result = build_snapshot(&paths, variant, destination);
+    if result.is_err() {
+        // Only remove the directory we created. Never clean up a caller-owned path.
+        let _ = fs::remove_dir_all(destination);
+    }
+    result
+}
+
+fn build_snapshot(
+    paths: &SessionPaths,
+    variant: WbVariant,
+    destination: &Path,
+) -> Result<SessionSnapshotManifest, String> {
+    let db_path = destination.join(DATABASE_FILE);
+    snapshot_workbuddy_db(&paths.workbuddy_db(), &db_path)?;
+    let database = describe_file(destination, DATABASE_FILE)?;
+
+    let source_projects = paths.projects_dir();
+    let target_projects = destination.join("projects");
+    fs::create_dir_all(&target_projects).map_err(|e| format!("快照 projects 目录创建失败：{e}"))?;
+    let mut session_bodies = Vec::new();
+    copy_project_tree(&source_projects, &target_projects, destination, &mut session_bodies)?;
+    session_bodies.sort_by(|a, b| a.path.cmp(&b.path));
+
+    let manifest = SessionSnapshotManifest {
+        format_version: SNAPSHOT_FORMAT,
+        snapshot_id: Uuid::new_v4().to_string(),
+        source_variant: format!("{variant:?}"),
+        created_at: crate::modules::config::now_ms(),
+        database,
+        session_bodies,
+    };
+    let manifest_bytes = serde_json::to_vec_pretty(&manifest)
+        .map_err(|e| format!("快照清单序列化失败：{e}"))?;
+    let manifest_path = destination.join(MANIFEST_FILE);
+    let mut file = File::create(&manifest_path).map_err(|e| format!("快照清单创建失败：{e}"))?;
+    file.write_all(&manifest_bytes).map_err(|e| format!("快照清单写入失败：{e}"))?;
+    file.sync_all().map_err(|e| format!("快照清单持久化失败：{e}"))?;
+
+    let read_back = fs::read(&manifest_path).map_err(|e| format!("快照清单回读失败：{e}"))?;
+    let parsed: SessionSnapshotManifest = serde_json::from_slice(&read_back)
+        .map_err(|e| format!("快照清单回读解析失败：{e}"))?;
+    if parsed != manifest {
+        return Err("快照清单写入后核验不一致".to_string());
+    }
+    verify_snapshot_files(destination, &manifest)?;
+    Ok(manifest)
+}
+
+fn copy_project_tree(
+    source: &Path,
+    target: &Path,
+    package_root: &Path,
+    files: &mut Vec<SnapshotFile>,
+) -> Result<(), String> {
+    let entries = fs::read_dir(source).map_err(|e| format!("读取 projects 目录失败：{e}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("读取 projects 项失败：{e}"))?;
+        let file_type = entry.file_type().map_err(|e| format!("读取文件类型失败：{e}"))?;
+        if file_type.is_symlink() {
+            return Err(format!("快照拒绝符号链接：{}", entry.path().display()));
+        }
+        let source_path = entry.path();
+        let target_path = target.join(entry.file_name());
+        if file_type.is_dir() {
+            fs::create_dir(&target_path).map_err(|e| format!("创建快照目录失败：{e}"))?;
+            copy_project_tree(&source_path, &target_path, package_root, files)?;
+        } else if file_type.is_file() {
+            if source_path.extension().is_some_and(|ext| ext == "jsonl") {
+                let relative = source_path.strip_prefix(package_root.parent().unwrap_or(package_root))
+                    .unwrap_or(&source_path);
+                let _ = relative;
+                let package_relative = target_path.strip_prefix(package_root)
+                    .map_err(|_| "会话正文路径越出快照目录")?;
+                let normalized = normalize_relative_path(package_relative)?;
+                copy_streamed(&source_path, &target_path)?;
+                files.push(describe_file(package_root, &normalized)?);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn normalize_relative_path(path: &Path) -> Result<String, String> {
+    if path.as_os_str().is_empty() || path.is_absolute() {
+        return Err("快照路径无效".to_string());
+    }
+    let mut parts = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(part) => parts.push(part.to_str().ok_or("快照路径不是有效 UTF-8")?),
+            _ => return Err("快照路径包含不安全组件".to_string()),
+        }
+    }
+    if parts.is_empty() {
+        return Err("快照路径为空".to_string());
+    }
+    Ok(parts.join("/"))
+}
+
+fn copy_streamed(source: &Path, destination: &Path) -> Result<(), String> {
+    let mut input = File::open(source).map_err(|e| format!("会话正文读取失败：{e}"))?;
+    let mut output = File::create(destination).map_err(|e| format!("会话正文快照创建失败：{e}"))?;
+    let mut buffer = [0u8; 1024 * 1024];
+    loop {
+        let count = input.read(&mut buffer).map_err(|e| format!("会话正文读取失败：{e}"))?;
+        if count == 0 { break; }
+        output.write_all(&buffer[..count]).map_err(|e| format!("会话正文快照写入失败：{e}"))?;
+    }
+    output.sync_all().map_err(|e| format!("会话正文快照持久化失败：{e}"))?;
+    Ok(())
+}
+
+fn describe_file(root: &Path, relative: &str) -> Result<SnapshotFile, String> {
+    let relative_path = Path::new(relative);
+    let normalized = normalize_relative_path(relative_path)?;
+    let path = root.join(relative_path);
+    let metadata = fs::symlink_metadata(&path).map_err(|e| format!("快照文件不存在：{e}"))?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(format!("快照文件类型无效：{relative}"));
+    }
+    let mut file = File::open(&path).map_err(|e| format!("快照文件读取失败：{e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 1024 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|e| format!("快照文件读取失败：{e}"))?;
+        if count == 0 { break; }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(SnapshotFile {
+        path: normalized,
+        size: metadata.len(),
+        sha256: session_link::to_hex(&hasher.finalize()),
+    })
+}
+
+fn verify_snapshot_files(root: &Path, manifest: &SessionSnapshotManifest) -> Result<(), String> {
+    if manifest.format_version != SNAPSHOT_FORMAT {
+        return Err("不支持的快照格式版本".to_string());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for item in std::iter::once(&manifest.database).chain(manifest.session_bodies.iter()) {
+        let normalized = normalize_relative_path(Path::new(&item.path))?;
+        if normalized != item.path || !seen.insert(normalized.clone()) {
+            return Err("快照清单存在非规范或重复路径".to_string());
+        }
+        let actual = describe_file(root, &normalized)?;
+        if actual.size != item.size || actual.sha256 != item.sha256 {
+            return Err(format!("快照文件核验失败：{}", item.path));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_absolute_and_parent_paths() {
+        assert!(normalize_relative_path(Path::new("/tmp/session.jsonl")).is_err());
+        assert!(normalize_relative_path(Path::new("../session.jsonl")).is_err());
+        assert!(normalize_relative_path(Path::new("projects/../session.jsonl")).is_err());
+    }
+
+    #[test]
+    fn accepts_normal_relative_paths() {
+        assert_eq!(
+            normalize_relative_path(Path::new("projects/workspace/session.jsonl")).unwrap(),
+            "projects/workspace/session.jsonl"
+        );
+    }
+}
