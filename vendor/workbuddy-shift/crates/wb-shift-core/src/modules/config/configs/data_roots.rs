@@ -1,0 +1,139 @@
+//! Per-variant WorkBuddy data-root preferences and conservative discovery.
+use super::super::paths::store_dir;
+use super::super::store::atomic_write;
+use crate::modules::variant::WbVariant;
+use rusqlite::{Connection, OpenFlags};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const FILE_NAME: &str = "workbuddy_data_roots.json";
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkBuddyDataRoots {
+    pub cn: Option<String>,
+    pub ai: Option<String>,
+}
+
+impl WorkBuddyDataRoots {
+    pub fn get(&self, variant: WbVariant) -> Option<&str> {
+        match variant {
+            WbVariant::Cn => self.cn.as_deref(),
+            WbVariant::Ai => self.ai.as_deref(),
+        }
+    }
+
+    fn set(&mut self, variant: WbVariant, value: Option<String>) {
+        match variant {
+            WbVariant::Cn => self.cn = value,
+            WbVariant::Ai => self.ai = value,
+        }
+    }
+}
+
+fn config_file() -> PathBuf {
+    store_dir().join(FILE_NAME)
+}
+
+pub fn load_workbuddy_data_roots() -> Result<WorkBuddyDataRoots, String> {
+    let path = config_file();
+    if !path.exists() {
+        return Ok(WorkBuddyDataRoots::default());
+    }
+    let raw = fs::read_to_string(path).map_err(|e| format!("读取 WorkBuddy 数据目录配置失败：{e}"))?;
+    serde_json::from_str(&raw).map_err(|e| format!("解析 WorkBuddy 数据目录配置失败：{e}"))
+}
+
+pub fn save_workbuddy_data_root(variant: WbVariant, path: &Path) -> Result<WorkBuddyDataRoots, String> {
+    validate_workbuddy_data_root(path)?;
+    let mut roots = load_workbuddy_data_roots()?;
+    roots.set(variant, Some(fs::canonicalize(path)
+        .map_err(|e| format!("解析 WorkBuddy 数据目录失败：{e}"))?
+        .to_string_lossy().into_owned()));
+    fs::create_dir_all(store_dir()).map_err(|e| format!("创建设置目录失败：{e}"))?;
+    let raw = serde_json::to_string_pretty(&roots).map_err(|e| format!("序列化数据目录配置失败：{e}"))?;
+    atomic_write(&config_file(), &raw).map_err(|e| format!("保存 WorkBuddy 数据目录配置失败：{e}"))?;
+    Ok(roots)
+}
+
+pub fn clear_workbuddy_data_root(variant: WbVariant) -> Result<WorkBuddyDataRoots, String> {
+    let mut roots = load_workbuddy_data_roots()?;
+    roots.set(variant, None);
+    if roots.cn.is_none() && roots.ai.is_none() {
+        let _ = fs::remove_file(config_file());
+    } else {
+        fs::create_dir_all(store_dir()).map_err(|e| format!("创建设置目录失败：{e}"))?;
+        let raw = serde_json::to_string_pretty(&roots).map_err(|e| format!("序列化数据目录配置失败：{e}"))?;
+        atomic_write(&config_file(), &raw).map_err(|e| format!("保存 WorkBuddy 数据目录配置失败：{e}"))?;
+    }
+    Ok(roots)
+}
+
+/// Validate a user-selected WorkBuddy data root without following a root/project/database symlink.
+pub fn validate_workbuddy_data_root(path: &Path) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err("WorkBuddy 数据目录必须是绝对路径".to_string());
+    }
+    let metadata = fs::symlink_metadata(path).map_err(|e| format!("WorkBuddy 数据目录无法读取：{e}"))?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("WorkBuddy 数据目录必须是普通目录，不能是符号链接".to_string());
+    }
+    let db = path.join("workbuddy.db");
+    let db_meta = fs::symlink_metadata(&db).map_err(|e| format!("找不到 workbuddy.db：{e}"))?;
+    if !db_meta.is_file() || db_meta.file_type().is_symlink() {
+        return Err("workbuddy.db 必须是普通文件".to_string());
+    }
+    let projects = path.join("projects");
+    let projects_meta = fs::symlink_metadata(&projects).map_err(|e| format!("找不到 projects 目录：{e}"))?;
+    if !projects_meta.is_dir() || projects_meta.file_type().is_symlink() {
+        return Err("projects 必须是普通目录，不能是符号链接".to_string());
+    }
+    let connection = Connection::open_with_flags(&db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("workbuddy.db 无法只读打开：{e}"))?;
+    let has_sessions: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions')",
+        [], |row| row.get(0),
+    ).map_err(|e| format!("检查 WorkBuddy 数据库失败：{e}"))?;
+    if !has_sessions {
+        return Err("workbuddy.db 缺少 sessions 表".to_string());
+    }
+    let columns = {
+        let mut statement = connection.prepare("PRAGMA table_info(sessions)")
+            .map_err(|e| format!("读取 sessions 表结构失败：{e}"))?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(1))
+            .map_err(|e| format!("读取 sessions 表字段失败：{e}"))?;
+        rows.collect::<Result<HashSet<_>, _>>()
+            .map_err(|e| format!("解析 sessions 表字段失败：{e}"))?
+    };
+    if !columns.contains("id") || !columns.contains("deleted_at") {
+        return Err("sessions 表缺少 id 或 deleted_at 字段".to_string());
+    }
+    Ok(())
+}
+
+/// Discover only documented/default locations and explicit environment overrides; never scan whole disks.
+pub fn discover_workbuddy_data_roots() -> Vec<(WbVariant, PathBuf)> {
+    let home = super::super::paths::home_dir();
+    let mut candidates = Vec::new();
+    for variant in WbVariant::ALL {
+        let env_key = match variant {
+            WbVariant::Cn => "WORKBUDDY_DATA_ROOT_CN",
+            WbVariant::Ai => "WORKBUDDY_DATA_ROOT_AI",
+        };
+        if let Some(raw) = std::env::var_os(env_key) {
+            candidates.push((variant, PathBuf::from(raw)));
+        }
+        let default_name = match variant {
+            WbVariant::Cn => ".workbuddy",
+            WbVariant::Ai => ".workbuddy-ai",
+        };
+        candidates.push((variant, home.join(default_name)));
+    }
+    let mut seen = HashSet::new();
+    candidates.into_iter().filter(|(variant, path)| {
+        let key = (variant.as_str(), path.to_string_lossy().to_lowercase());
+        seen.insert(key) && validate_workbuddy_data_root(path).is_ok()
+    }).collect()
+}
