@@ -258,4 +258,46 @@ mod tests {
             "projects/workspace/session.jsonl"
         );
     }
+
+    #[test]
+    fn verifies_manifest_digest_and_rejects_tampering() {
+        let root = std::env::temp_dir().join(format!("wb-shift-snapshot-test-{}", Uuid::new_v4()));
+        fs::create_dir_all(root.join("projects/workspace")).unwrap();
+        fs::write(root.join(DATABASE_FILE), b"sqlite-snapshot-placeholder").unwrap();
+        fs::write(root.join("projects/workspace/session.jsonl"), b"{\\"sessionId\\":\\"s1\\"}\\n").unwrap();
+
+        let manifest = SessionSnapshotManifest {
+            format_version: SNAPSHOT_FORMAT,
+            snapshot_id: Uuid::new_v4().to_string(),
+            source_variant: "Cn".to_string(),
+            created_at: 1,
+            database: describe_file(&root, DATABASE_FILE).unwrap(),
+            session_bodies: vec![
+                describe_file(&root, "projects/workspace/session.jsonl").unwrap()
+            ],
+        };
+        assert!(verify_snapshot_files(&root, &manifest).is_ok());
+
+        fs::write(root.join("projects/workspace/session.jsonl"), b"tampered").unwrap();
+        assert!(verify_snapshot_files(&root, &manifest).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn manifest_only_allows_database_and_project_jsonl_paths() {
+        let root = std::env::temp_dir().join(format!("wb-shift-snapshot-path-test-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join(DATABASE_FILE), b"db").unwrap();
+        fs::write(root.join("secret.txt"), b"not a session").unwrap();
+        let manifest = SessionSnapshotManifest {
+            format_version: SNAPSHOT_FORMAT,
+            snapshot_id: Uuid::new_v4().to_string(),
+            source_variant: "Cn".to_string(),
+            created_at: 1,
+            database: describe_file(&root, DATABASE_FILE).unwrap(),
+            session_bodies: vec![describe_file(&root, "secret.txt").unwrap()],
+        };
+        assert!(verify_snapshot_files(&root, &manifest).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
 }
