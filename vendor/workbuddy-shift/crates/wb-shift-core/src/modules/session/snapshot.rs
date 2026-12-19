@@ -282,18 +282,27 @@ fn verify_session_body_coverage(
 
 /// Verify every JSONL record belongs to the conversation identified by its filename.
 fn verify_jsonl_session_identity(path: &Path, expected_id: &str) -> Result<(), String> {
-    let file = File::open(path).map_err(|e| format!("会话正文无法打开：{}：{e}", path.display()))?;
+    let file =
+        File::open(path).map_err(|e| format!("会话正文无法打开：{}：{e}", path.display()))?;
     let reader = BufReader::new(file);
     let mut records = 0usize;
     for (index, line) in reader.lines().enumerate() {
         let line = line.map_err(|e| {
-            format!("读取会话正文失败：{} 第 {} 行：{e}", path.display(), index + 1)
+            format!(
+                "读取会话正文失败：{} 第 {} 行：{e}",
+                path.display(),
+                index + 1
+            )
         })?;
         if line.trim().is_empty() {
             continue;
         }
         let value: serde_json::Value = serde_json::from_str(&line).map_err(|e| {
-            format!("会话正文 JSON 格式错误：{} 第 {} 行：{e}", path.display(), index + 1)
+            format!(
+                "会话正文 JSON 格式错误：{} 第 {} 行：{e}",
+                path.display(),
+                index + 1
+            )
         })?;
         let actual_id = value.get("sessionId").and_then(serde_json::Value::as_str);
         if actual_id != Some(expected_id) {
@@ -517,12 +526,9 @@ mod tests {
             size: 0,
             sha256: String::new(),
         };
-        let error = verify_session_body_coverage(
-            &database,
-            &root.join("projects"),
-            &[present.clone()],
-        )
-        .unwrap_err();
+        let error =
+            verify_session_body_coverage(&database, &root.join("projects"), &[present.clone()])
+                .unwrap_err();
         assert!(error.contains("缺少对应 JSONL 正文"));
 
         fs::write(
@@ -538,24 +544,15 @@ mod tests {
                 sha256: String::new(),
             },
         ];
-        assert!(verify_session_body_coverage(
-            &database,
-            &root.join("projects"),
-            &complete
-        )
-        .is_ok());
+        assert!(verify_session_body_coverage(&database, &root.join("projects"), &complete).is_ok());
 
         fs::write(
             projects.join("missing.jsonl"),
             br#"{"type":"assistant","sessionId":"wrong-id"}"#,
         )
         .unwrap();
-        let error = verify_session_body_coverage(
-            &database,
-            &root.join("projects"),
-            &complete,
-        )
-        .unwrap_err();
+        let error =
+            verify_session_body_coverage(&database, &root.join("projects"), &complete).unwrap_err();
         assert!(error.contains("身份不匹配"));
         let _ = fs::remove_dir_all(root);
     }
