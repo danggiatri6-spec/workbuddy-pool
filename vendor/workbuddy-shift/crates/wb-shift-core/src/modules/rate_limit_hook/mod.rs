@@ -43,12 +43,6 @@ const TARGETS: [(&str, &str); 3] = [
     (".workbuddy-ai", "workbuddy-ai"),
 ];
 
-/// 本应用的数据目录名（与 `config::store_dir()` 一致）。
-///
-/// BuddyPool 已把本地数据目录改成 `.workbuddy-pool`（见 `config::store_dir_at`）；
-/// 常量只用于文档与测试断言，拼路径统一走 `config::store_dir_at`。
-const STORE_DIR_NAME: &str = ".workbuddy-pool";
-
 // ---------------------------------------------------------------------------
 // 平台脚本
 // ---------------------------------------------------------------------------
