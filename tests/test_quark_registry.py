@@ -60,6 +60,16 @@ class SharedQuarkRegistryTests(unittest.TestCase):
         self.registry.connect_shared_quark("quark-account-1")
         self.assertEqual(self.registry.list_jobs("queued"), [])
 
+    def test_reregistering_available_account_does_not_start_another_pull(self):
+        self.registry.connect_shared_quark("quark-account-1")
+        self.registry.register_workbuddy_account("wb-a")
+        job = self.registry.list_jobs("queued")[0]
+        for status in ("downloading", "verifying", "applying", "available"):
+            self.registry.transition_job(job.job_id, status)
+        self.registry.register_workbuddy_account("wb-a")
+        self.assertEqual(len(self.registry.list_jobs()), 1)
+        self.assertEqual(self.registry.list_bindings()[0].state, "available")
+
     def test_failed_job_can_be_retried_explicitly(self):
         self.registry.connect_shared_quark("quark-account-1")
         self.registry.register_workbuddy_account("wb-a")
