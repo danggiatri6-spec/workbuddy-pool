@@ -186,6 +186,34 @@ class SharedQuarkRegistry:
                 VALUES (?, 'queued')
             """, (account_id,))
 
+    def claim_next_job(self) -> Optional[PullJob]:
+        """Atomically claim one queued job so multiple workers cannot download it twice."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("""
+                SELECT j.job_id, j.workbuddy_account_id, b.remote_prefix,
+                       b.cloud_profile_id
+                FROM cloud_pull_jobs j JOIN workbuddy_account_bindings b
+                  USING (workbuddy_account_id)
+                WHERE j.status = 'queued'
+                ORDER BY j.job_id LIMIT 1
+            """).fetchone()
+            if row is None:
+                return None
+            changed = conn.execute("""
+                UPDATE cloud_pull_jobs SET status = 'downloading',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE job_id = ? AND status = 'queued'
+            """, (row["job_id"],)).rowcount
+            if changed != 1:
+                return None
+            conn.execute("""
+                UPDATE workbuddy_account_bindings SET state = 'downloading',
+                    updated_at = CURRENT_TIMESTAMP WHERE workbuddy_account_id = ?
+            """, (row["workbuddy_account_id"],))
+        return PullJob(row["job_id"], row["workbuddy_account_id"],
+                       row["remote_prefix"], row["cloud_profile_id"], "downloading")
+
     def list_bindings(self) -> list[AccountBinding]:
         with self._connect() as conn:
             quark = conn.execute(
