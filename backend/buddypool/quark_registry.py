@@ -58,7 +58,7 @@ class PullJob:
 
 
 class SharedQuarkRegistry:
-    """Enforce one shared Quark identity while isolating each WorkBuddy account."""
+    """Enforce one Quark identity and preserve independent account ownership metadata."""
 
     _TRANSITIONS = {
         "queued": {"downloading", "failed"},
