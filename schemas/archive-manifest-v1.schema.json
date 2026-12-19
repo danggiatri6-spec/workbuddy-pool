@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://buddypool.dev/schemas/archive-manifest-v1.json",
+  "title": "BuddyPool Archive Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "format_version",
+    "snapshot_id",
+    "created_at",
+    "source",
+    "account",
+    "parent_snapshot_id",
+    "entries",
+    "selection",
+    "crypto"
+  ],
+  "properties": {
+    "format": {
+      "const": "buddypool.archive"
+    },
+    "format_version": {
+      "const": 1
+    },
+    "snapshot_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "application",
+        "application_version",
+        "schema_version"
+      ],
+      "properties": {
+        "application": {
+          "type": "string",
+          "minLength": 1
+        },
+        "application_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schema_version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opaque_id",
+        "display_label"
+      ],
+      "properties": {
+        "opaque_id": {
+          "type": "string",
+          "minLength": 8
+        },
+        "display_label": {
+          "type": "string",
+          "maxLength": 80
+        }
+      }
+    },
+    "parent_snapshot_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "size",
+          "sha256",
+          "role"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/).+$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "session",
+              "project",
+              "attachment",
+              "catalog"
+            ]
+          }
+        }
+      }
+    },
+    "selection": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "sessions",
+          "projects",
+          "attachments"
+        ]
+      }
+    },
+    "crypto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suite",
+        "key_wrap"
+      ],
+      "properties": {
+        "suite": {
+          "enum": [
+            "AES-256-GCM",
+            "XChaCha20-Poly1305"
+          ]
+        },
+        "key_wrap": {
+          "enum": [
+            "recovery-secret-v1",
+            "device-key-v1"
+          ]
+        }
+      }
+    }
+  }
+}
