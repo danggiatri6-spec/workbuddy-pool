@@ -11,12 +11,18 @@ on:
       - ".github/workflows/buddypool-shift-ci.yml"
       - "docs/SHIFT_INTEGRATION_GATE.md"
       - "docs/BUDDYPOOL_INTEGRATION_AUDIT.md"
+      - "docs/**"
+      - "backend/**"
+      - "README.md"
   pull_request:
     paths:
       - "vendor/workbuddy-shift/**"
       - ".github/workflows/buddypool-shift-ci.yml"
       - "docs/SHIFT_INTEGRATION_GATE.md"
       - "docs/BUDDYPOOL_INTEGRATION_AUDIT.md"
+      - "docs/**"
+      - "backend/**"
+      - "README.md"
 
 permissions:
   contents: read
@@ -50,6 +56,21 @@ jobs:
         run: pnpm test
       - name: Build frontend
         run: pnpm run build
+
+
+  buddypool-backend:
+    name: BuddyPool shared-data registry tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run BuddyPool backend unit tests
+        run: PYTHONPATH=. python -m unittest discover -s tests -v
 
   rust-core:
     name: Rust core and companion tests
