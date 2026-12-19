@@ -509,7 +509,7 @@ mod tests {
 
         fs::write(
             projects.join("present.jsonl"),
-            b"{\\"type\\":\\"user\\",\\"sessionId\\":\\"present\\"}\\n",
+            br#"{"type":"user","sessionId":"present"}"#,
         )
         .unwrap();
         let present = SnapshotFile {
@@ -527,7 +527,7 @@ mod tests {
 
         fs::write(
             projects.join("missing.jsonl"),
-            b"{\\"type\\":\\"assistant\\",\\"sessionId\\":\\"missing\\"}\\n",
+            br#"{"type":"assistant","sessionId":"missing"}"#,
         )
         .unwrap();
         let complete = vec![
@@ -547,7 +547,7 @@ mod tests {
 
         fs::write(
             projects.join("missing.jsonl"),
-            b"{\\"type\\":\\"assistant\\",\\"sessionId\\":\\"wrong-id\\"}\\n",
+            br#"{"type":"assistant","sessionId":"wrong-id"}"#,
         )
         .unwrap();
         let error = verify_session_body_coverage(
