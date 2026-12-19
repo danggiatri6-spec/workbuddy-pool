@@ -51,13 +51,18 @@ The export operation must:
 
 The manifest is metadata, not a replacement for the source artifacts:
 
+The implemented export manifest currently contains:
 - `format`: `workbuddy-shift-session-snapshot`
-- `format_version`: integer `1`
-- `source`: product, pinned Shift version, variant, WorkBuddy account ID, WorkBuddy UID
-- `created_at`: UTC timestamp
-- `database`: relative path, size, SHA-256
-- `sessions`: array of original session ID, title, updated timestamp, JSONL relative path, size, SHA-256
-- `files`: complete allow-listed file inventory
+- `formatVersion`: integer `1`
+- `snapshotId`: generated snapshot UUID
+- `sourceProduct`: `WorkBuddy Shift`
+- `sourceVariant`: `Cn` or `Ai`
+- `sourceUid`: WorkBuddy UID from the selected variant's auth file, when available
+- `createdAt`: Unix milliseconds
+- `database`: `workbuddy.db` relative path, size, SHA-256
+- `sessionBodies`: allow-listed `projects/**/*.jsonl` file entries with relative path, size, and SHA-256
+
+The manifest does not yet include each session's database-derived title / updated timestamp, a pinned Shift build version, or a complete attachment inventory. Those remain follow-up work.
 
 All paths must be normalized relative paths. The importer must reject absolute paths, parent traversal, symlinks, duplicate paths, unlisted archive members, and size/hash mismatches.
 
