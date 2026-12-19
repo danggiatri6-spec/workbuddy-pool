@@ -35,3 +35,19 @@ relative paths, byte sizes, and line counts. It never emits JSONL row contents.
 The inventory is capped at 200 files by default; pass `--max-jsonl-files` to
 adjust the cap. This is still a structural report, not a verified session parser:
 unknown client versions and layouts remain labeled for manual review.
+
+## JSONL schema profiler (privacy-safe)
+
+For an unknown JSONL file, run:
+
+```python
+from pathlib import Path
+from buddypool.jsonl_shape import profile_jsonl
+import json
+print(json.dumps(profile_jsonl(Path("sample.jsonl")), indent=2))
+```
+
+It samples at most 100 records / 2 MB by default and reports key paths and
+value types, not values. Sensitive-looking field names (message/content/text,
+auth/token/secret, etc.) are redacted. This is a schema discovery aid only;
+it does not yet decode or import actual WorkBuddy conversations.
