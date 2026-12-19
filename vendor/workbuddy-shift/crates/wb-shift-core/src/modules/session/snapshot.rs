@@ -4,8 +4,8 @@
 //! into memory. It is an export artifact, not a restore implementation.
 
 use super::{snapshot_workbuddy_db, SessionPaths};
-use crate::modules::{process, session_link};
 use crate::modules::variant::WbVariant;
+use crate::modules::{process, session_link};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -104,22 +104,26 @@ pub fn create_session_snapshot_at(
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|e| format!("快照父目录创建失败：{e}"))?;
-    let canonical_parent = fs::canonicalize(parent)
-        .map_err(|e| format!("快照父目录解析失败：{e}"))?;
+    let canonical_parent =
+        fs::canonicalize(parent).map_err(|e| format!("快照父目录解析失败：{e}"))?;
     let canonical_projects = fs::canonicalize(&projects_dir)
         .map_err(|e| format!("WorkBuddy projects 目录解析失败：{e}"))?;
     let destination_name = destination.file_name().ok_or("快照目标路径无效")?;
-    if canonical_parent.join(destination_name).starts_with(&canonical_projects) {
+    if canonical_parent
+        .join(destination_name)
+        .starts_with(&canonical_projects)
+    {
         return Err("快照目标不能放在 WorkBuddy projects 目录内".to_string());
     }
     fs::create_dir(destination).map_err(|e| format!("快照目录创建失败：{e}"))?;
 
-    let result = build_snapshot(&paths, variant, custom_data_root, destination).and_then(|manifest| {
-        if process::is_workbuddy_running(variant) {
-            return Err("快照期间 WorkBuddy 已启动，已取消本次快照".to_string());
-        }
-        Ok(manifest)
-    });
+    let result =
+        build_snapshot(&paths, variant, custom_data_root, destination).and_then(|manifest| {
+            if process::is_workbuddy_running(variant) {
+                return Err("快照期间 WorkBuddy 已启动，已取消本次快照".to_string());
+            }
+            Ok(manifest)
+        });
     if result.is_err() {
         // Only remove the directory we created. Never clean up a caller-owned path.
         let _ = fs::remove_dir_all(destination);
@@ -134,8 +138,8 @@ fn build_snapshot(
     destination: &Path,
 ) -> Result<SessionSnapshotManifest, String> {
     let source_db = paths.workbuddy_db();
-    let db_metadata = fs::symlink_metadata(&source_db)
-        .map_err(|e| format!("WorkBuddy 数据库不可用：{e}"))?;
+    let db_metadata =
+        fs::symlink_metadata(&source_db).map_err(|e| format!("WorkBuddy 数据库不可用：{e}"))?;
     if !db_metadata.is_file() || db_metadata.file_type().is_symlink() {
         return Err("WorkBuddy 数据库必须是普通文件".to_string());
     }
@@ -152,7 +156,12 @@ fn build_snapshot(
     let target_projects = destination.join("projects");
     fs::create_dir_all(&target_projects).map_err(|e| format!("快照 projects 目录创建失败：{e}"))?;
     let mut session_bodies = Vec::new();
-    copy_project_tree(&source_projects, &target_projects, destination, &mut session_bodies)?;
+    copy_project_tree(
+        &source_projects,
+        &target_projects,
+        destination,
+        &mut session_bodies,
+    )?;
     session_bodies.sort_by(|a, b| a.path.cmp(&b.path));
 
     let manifest = SessionSnapshotManifest {
