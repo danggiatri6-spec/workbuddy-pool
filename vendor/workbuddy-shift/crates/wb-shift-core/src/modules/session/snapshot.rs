@@ -28,9 +28,12 @@ pub struct SnapshotFile {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSnapshotManifest {
+    pub format: String,
     pub format_version: u32,
     pub snapshot_id: String,
+    pub source_product: String,
     pub source_variant: String,
+    pub source_uid: Option<String>,
     pub created_at: i64,
     pub database: SnapshotFile,
     pub session_bodies: Vec<SnapshotFile>,
@@ -122,9 +125,12 @@ fn build_snapshot(
     session_bodies.sort_by(|a, b| a.path.cmp(&b.path));
 
     let manifest = SessionSnapshotManifest {
+        format: "workbuddy-shift-session-snapshot".to_string(),
         format_version: SNAPSHOT_FORMAT,
         snapshot_id: Uuid::new_v4().to_string(),
+        source_product: "WorkBuddy Shift".to_string(),
         source_variant: format!("{variant:?}"),
+        source_uid: super::current_user_uid(variant),
         created_at: crate::modules::config::now_ms(),
         database,
         session_bodies,
@@ -280,12 +286,19 @@ mod tests {
         let root = std::env::temp_dir().join(format!("wb-shift-snapshot-test-{}", Uuid::new_v4()));
         fs::create_dir_all(root.join("projects/workspace")).unwrap();
         fs::write(root.join(DATABASE_FILE), b"sqlite-snapshot-placeholder").unwrap();
-        fs::write(root.join("projects/workspace/session.jsonl"), b"{\"sessionId\":\"s1\"}\n").unwrap();
+        fs::write(
+            root.join("projects/workspace/session.jsonl"),
+            b"{\"sessionId\":\"s1\"}\n",
+        )
+        .unwrap();
 
         let manifest = SessionSnapshotManifest {
+            format: "workbuddy-shift-session-snapshot".to_string(),
             format_version: SNAPSHOT_FORMAT,
             snapshot_id: Uuid::new_v4().to_string(),
+            source_product: "WorkBuddy Shift".to_string(),
             source_variant: "Cn".to_string(),
+            source_uid: None,
             created_at: 1,
             database: describe_file(&root, DATABASE_FILE).unwrap(),
             session_bodies: vec![
@@ -301,7 +314,10 @@ mod tests {
 
     #[test]
     fn manifest_only_allows_database_and_project_jsonl_paths() {
-        let root = std::env::temp_dir().join(format!("wb-shift-snapshot-path-test-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!(
+            "wb-shift-snapshot-path-test-{}",
+            Uuid::new_v4()
+        ));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join(DATABASE_FILE), b"db").unwrap();
         fs::write(root.join("secret.txt"), b"not a session").unwrap();
