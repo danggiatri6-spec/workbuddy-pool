@@ -409,6 +409,7 @@ pub fn run() {
             commands::import_accounts_encrypted,
             commands::switch_account,
             commands::list_sessions,
+            commands::create_session_snapshot,
             commands::list_account_sessions,
             commands::list_workbuddy_projects,
             commands::list_switch_workbuddy_projects,
