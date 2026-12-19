@@ -24,7 +24,7 @@ See [the Shift integration gate](docs/SHIFT_INTEGRATION_GATE.md) for the pinned 
 8. Usage/credit statistics and quota/expiry reminders where reliable provider data is available.
 9. Backup, restore, dry-run, conflict handling and rollback for local data operations.
 
-See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md) for the three-part architecture, offline availability boundary, security requirements and acceptance criteria.
+See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md) for the three-part architecture and [Official WorkBuddy Cloud Integration](docs/WORKBUDDY_OFFICIAL_CLOUD_INTEGRATION.md) for the verified Cloud Computer, cloud-drive, Library, OAuth/Open API and connector integration path. The official integration distinguishes archive storage from native WorkBuddy conversation import.
 
 ## Safety and integration boundaries
 
