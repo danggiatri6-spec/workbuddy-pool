@@ -75,6 +75,7 @@ class CloudPullWorkerTests(unittest.TestCase):
         ).run_once())
 
     def test_missing_cloud_profile_fails_closed(self):
+        self.registry.transition_job(self.registry.list_jobs()[0].job_id, "failed", "fixture")
         self.registry.register_workbuddy_account("wb-no-profile")
         provider = FakeProvider(self.namespace)
         restorer = FakeRestorer()
