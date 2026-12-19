@@ -1,0 +1,47 @@
+# Shared Quark account and cloud-computer pull queue
+
+Status: implemented local registry and unit-tested queue state model. Provider login,
+Quark transfer, cloud-computer agent installation, and WorkBuddy restore are not
+implemented by this module.
+
+## Binding rule
+
+All WorkBuddy accounts use exactly one shared Quark identity. Quark authorization
+is recorded once in the registry; credentials, cookies, access tokens and refresh
+tokens are never stored in this database. A different Quark identity is rejected
+until an explicit unlink/rebind flow is designed.
+
+Each WorkBuddy account receives a stable opaque remote prefix derived from its
+account identifier:
+
+`BuddyPool/accounts/<opaque-account-hash>/`
+
+The original WorkBuddy account identifier is not embedded in the remote path.
+Every account also retains its own cloud-computer profile mapping.
+
+## Automatic pull scheduling
+
+- If a WorkBuddy account is registered before Quark authorization, it enters
+  `awaiting_quark_auth`.
+- When the shared Quark account is connected once, all waiting accounts receive
+  one queued pull job each.
+- If Quark is already connected, registering a new WorkBuddy account queues its
+  pull immediately.
+- Re-registering an account does not duplicate an active pull job.
+- A pull job must advance through downloading -> verifying -> applying ->
+  available. Skipping verification or applying is rejected.
+- Failed jobs are retained for diagnostics; retries must be explicit.
+
+## Integration boundary
+
+This is a local coordination primitive, not a Quark API client. A future adapter
+must use an officially supported authorization and download capability. It must
+fetch only the manifest and data belonging to the mapped account, verify hashes,
+stage restore data, back up the destination, and only then apply it to the
+mapped WorkBuddy cloud-computer profile. Do not use reverse-engineered private
+endpoints or copy credentials into backup payloads.
+
+The WorkBuddy cloud-computer runtime must be able to run an authorized BuddyPool
+pull agent or expose a supported persistent file/API integration. Until that is
+verified against the actual WorkBuddy cloud-computer product, automatic remote
+transfer and restore must not be reported as complete.
