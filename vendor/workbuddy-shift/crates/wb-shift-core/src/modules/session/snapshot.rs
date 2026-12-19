@@ -72,7 +72,9 @@ pub fn create_session_snapshot_at(
         let root_metadata = fs::symlink_metadata(root)
             .map_err(|e| format!("WorkBuddy 数据目录无法读取：{e}"))?;
         if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() {
-            return Err("WorkBuddy 数据目录必须是普通目录，不能是符号链接".to_string());
+            return Err(
+                "WorkBuddy 数据目录必须是普通目录，不能是符号链接".to_string(),
+            );
         }
         let canonical_root = fs::canonicalize(root)
             .map_err(|e| format!("WorkBuddy 数据目录无法访问：{e}"))?;
@@ -112,7 +114,7 @@ pub fn create_session_snapshot_at(
     }
     fs::create_dir(destination).map_err(|e| format!("快照目录创建失败：{e}"))?;
 
-    let result = build_snapshot(&paths, variant, destination).and_then(|manifest| {
+    let result = build_snapshot(&paths, variant, custom_data_root, destination).and_then(|manifest| {
         if process::is_workbuddy_running(variant) {
             return Err("快照期间 WorkBuddy 已启动，已取消本次快照".to_string());
         }
@@ -128,6 +130,7 @@ pub fn create_session_snapshot_at(
 fn build_snapshot(
     paths: &SessionPaths,
     variant: WbVariant,
+    custom_data_root: bool,
     destination: &Path,
 ) -> Result<SessionSnapshotManifest, String> {
     let source_db = paths.workbuddy_db();
@@ -158,7 +161,11 @@ fn build_snapshot(
         snapshot_id: Uuid::new_v4().to_string(),
         source_product: "WorkBuddy Shift".to_string(),
         source_variant: format!("{variant:?}"),
-        source_uid: if custom_data_root { None } else { super::current_user_uid(variant) },
+        source_uid: if custom_data_root {
+            None
+        } else {
+            super::current_user_uid(variant)
+        },
         created_at: crate::modules::config::now_ms(),
         database,
         session_bodies,
