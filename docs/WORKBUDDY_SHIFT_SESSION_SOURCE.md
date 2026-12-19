@@ -32,7 +32,9 @@ The existing Tauri command module is `src-tauri/src/commands/sessions.rs`, re-ex
 
 ## Integration boundary
 
-The first production integration should be a Shift-native snapshot/export command, invoked from the existing Tauri command boundary. It should call the existing core session/path utilities and return a versioned package or stream to BuddyPool. Do not let the Python backend guess a user's home directory or open a live WorkBuddy database independently.
+The first Shift-native snapshot/export implementation now exists in `modules/session/snapshot.rs`, is re-exported from `session::`, and is exposed through the Tauri `create_session_snapshot` command. The command runs the blocking snapshot work through `spawn_blocking`. The current package is a directory (not a ZIP stream): it contains a SQLite online-backup snapshot, recursively copied `projects/**/*.jsonl` files, and a version-1 `manifest.json` with sizes and SHA-256 digests. The implementation shares Shift's variant operation lock and checks the WorkBuddy process before and after acquiring it.
+
+This is an initial export primitive, not a completed end-user workflow. It currently exports JSONL bodies found under `projects/`; it does not yet prove every database session row has a corresponding body, include attachments or other auxiliary artifacts, provide a restore/import path, or expose a finished UI flow. The Python backend must not guess a user's home directory or open a live WorkBuddy database independently.
 
 The export operation must:
 
@@ -70,4 +72,4 @@ All paths must be normalized relative paths. The importer must reject absolute p
 
 Implemented in BuddyPool backend: shared session metadata index, history revisions, cross-account read/search, and an injectable encrypted-payload-store interface.
 
-Not implemented: the Shift-native snapshot command, package encoder/decoder, production authenticated encryption, durable blob storage, Quark transport, and cloud-computer transfer. No production integration should be claimed until those pieces and their tests exist.
+Still not implemented: a package decoder/restore path, complete database-to-body referential validation, attachment/auxiliary artifact capture, production authenticated encryption, durable blob storage, Quark transport, cloud-computer transfer, and the user-facing UI. The export command is wired into Tauri's invoke handler, but no UI currently calls it. CI must pass before this Rust implementation is considered validated.
