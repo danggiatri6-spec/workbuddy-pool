@@ -137,3 +137,46 @@ pub fn discover_workbuddy_data_roots() -> Vec<(WbVariant, PathBuf)> {
         seen.insert(key) && validate_workbuddy_data_root(path).is_ok()
     }).collect()
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    fn fixture_root() -> PathBuf {
+        let root = std::env::temp_dir().join(format!("wb-data-root-{}", Uuid::new_v4()));
+        fs::create_dir_all(root.join("projects")).unwrap();
+        let db = Connection::open(root.join("workbuddy.db")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE sessions (id TEXT PRIMARY KEY, deleted_at INTEGER);",
+        ).unwrap();
+        root
+    }
+
+    #[test]
+    fn validates_custom_root_with_expected_workbuddy_layout() {
+        let root = fixture_root();
+        assert!(validate_workbuddy_data_root(&root).is_ok());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_root_without_workbuddy_database() {
+        let root = std::env::temp_dir().join(format!("wb-data-root-empty-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let error = validate_workbuddy_data_root(&root).unwrap_err();
+        assert!(error.contains("workbuddy.db"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_database_without_sessions_schema() {
+        let root = std::env::temp_dir().join(format!("wb-data-root-schema-{}", Uuid::new_v4()));
+        fs::create_dir_all(root.join("projects")).unwrap();
+        Connection::open(root.join("workbuddy.db")).unwrap();
+        let error = validate_workbuddy_data_root(&root).unwrap_err();
+        assert!(error.contains("sessions"));
+        fs::remove_dir_all(root).unwrap();
+    }
+}
