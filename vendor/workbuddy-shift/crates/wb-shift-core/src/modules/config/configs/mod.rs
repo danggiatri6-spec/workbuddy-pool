@@ -75,15 +75,15 @@ pub use automation::{
     set_rate_limit_hook_opt_out_at, try_consume_rotate_notify, ROTATE_LOG_MAX_RECORDS,
     ROTATE_NOTIFY_DAILY_LIMIT,
 };
-pub use data_roots::{
-    clear_workbuddy_data_root, discover_workbuddy_data_roots, load_workbuddy_data_roots,
-    save_workbuddy_data_root, validate_workbuddy_data_root, WorkBuddyDataRoots,
-};
 pub use credential::{
     decrypt_read_enabled, decrypt_write_enabled, default_credential_config, load_credential_config,
     load_credential_config_with_defaults, platform_probe, save_credential_config,
     save_credential_switches, save_credential_switches_at, set_platform_probe, ProbeState,
     CREDENTIAL_SWITCH_KEYS,
+};
+pub use data_roots::{
+    clear_workbuddy_data_root, discover_workbuddy_data_roots, load_workbuddy_data_roots,
+    save_workbuddy_data_root, validate_workbuddy_data_root, WorkBuddyDataRoots,
 };
 // 桌面端本机偏好（closeToTray）：仅桌面宿主消费，不进设置包、不上云。
 pub use desktop::{
