@@ -441,6 +441,47 @@ mod tests {
     }
 
     #[test]
+    fn session_body_coverage_rejects_missing_live_jsonl() {
+        let root =
+            std::env::temp_dir().join(format!("wb-shift-coverage-test-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let database = root.join(DATABASE_FILE);
+        let connection = rusqlite::Connection::open(&database).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE sessions (id TEXT NOT NULL, deleted_at INTEGER);
+                 INSERT INTO sessions (id, deleted_at) VALUES ('present', NULL);
+                 INSERT INTO sessions (id, deleted_at) VALUES ('missing', NULL);
+                 INSERT INTO sessions (id, deleted_at) VALUES ('deleted', 1);",
+            )
+            .unwrap();
+        drop(connection);
+
+        let bodies = vec![SnapshotFile {
+            path: "projects/workspace/present.jsonl".to_string(),
+            size: 0,
+            sha256: String::new(),
+        }];
+        let error = verify_session_body_coverage(&database, &bodies).unwrap_err();
+        assert!(error.contains("1 条未删除会话缺少对应 JSONL 正文"));
+
+        let complete = vec![
+            SnapshotFile {
+                path: "projects/workspace/present.jsonl".to_string(),
+                size: 0,
+                sha256: String::new(),
+            },
+            SnapshotFile {
+                path: "projects/workspace/missing.jsonl".to_string(),
+                size: 0,
+                sha256: String::new(),
+            },
+        ];
+        assert!(verify_session_body_coverage(&database, &complete).is_ok());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn manifest_only_allows_database_and_project_jsonl_paths() {
         let root =
             std::env::temp_dir().join(format!("wb-shift-snapshot-path-test-{}", Uuid::new_v4()));
