@@ -83,3 +83,13 @@ added WorkBuddy accounts are queued without another Quark login.
 ## Automatic account discovery
 
 Run `PYTHONPATH=backend python -m buddypool.account_watch --accounts-file <Shift-accounts.json> --registry <BuddyPool-registry.sqlite3>` as a background process beside the Shift data directory. It re-reads and reconciles the account index every five seconds by default. A newly discovered account is bound to the one shared Quark identity and gets a queued cloud-pull job. The watcher does not perform the Quark download or cloud-computer restore itself.
+
+
+## Cloud pull worker
+
+`buddypool.cloud_pull_worker.CloudPullWorker` atomically claims queued jobs,
+downloads through an injected provider adapter, validates/stages the package,
+and invokes an injected cloud-profile restorer. Both adapters are interfaces
+only at this stage; no production Quark API or WorkBuddy cloud-computer adapter
+is wired in. Every WorkBuddy account must have an explicit cloud profile ID
+mapping; the worker will not guess a destination.
