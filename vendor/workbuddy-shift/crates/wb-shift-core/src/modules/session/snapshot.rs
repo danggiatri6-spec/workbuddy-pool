@@ -161,6 +161,7 @@ fn build_snapshot(
         &mut session_bodies,
     )?;
     session_bodies.sort_by(|a, b| a.path.cmp(&b.path));
+    verify_session_body_coverage(&db_path, &session_bodies)?;
 
     let manifest = SessionSnapshotManifest {
         format: "workbuddy-shift-session-snapshot".to_string(),
@@ -194,6 +195,72 @@ fn build_snapshot(
     }
     verify_snapshot_files(destination, &manifest)?;
     Ok(manifest)
+}
+
+/// Ensure every live session row in the snapshot database has a matching JSONL body.
+fn verify_session_body_coverage(
+    database_path: &Path,
+    session_bodies: &[SnapshotFile],
+) -> Result<(), String> {
+    let connection = rusqlite::Connection::open_with_flags(
+        database_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(|e| format!("快照数据库无法读取会话索引：{e}"))?;
+    let has_sessions: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("快照数据库结构检查失败：{e}"))?;
+    if !has_sessions {
+        return Err("WorkBuddy 数据库缺少 sessions 表，无法确认会话正文完整性".to_string());
+    }
+
+    let columns = {
+        let mut statement = connection
+            .prepare("PRAGMA table_info(sessions)")
+            .map_err(|e| format!("读取 sessions 表结构失败：{e}"))?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|e| format!("读取 sessions 表字段失败：{e}"))?;
+        rows.collect::<Result<std::collections::HashSet<_>, _>>()
+            .map_err(|e| format!("解析 sessions 表字段失败：{e}"))?
+    };
+    if !columns.contains("id") || !columns.contains("deleted_at") {
+        return Err("WorkBuddy sessions 表缺少 id 或 deleted_at 字段，无法确认会话正文完整性".to_string());
+    }
+
+    let body_ids: std::collections::HashSet<&str> = session_bodies
+        .iter()
+        .filter_map(|body| {
+            Path::new(&body.path)
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+        })
+        .collect();
+    let mut statement = connection
+        .prepare("SELECT id FROM sessions WHERE deleted_at IS NULL")
+        .map_err(|e| format!("读取 WorkBuddy 会话索引失败：{e}"))?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, Option<String>>(0))
+        .map_err(|e| format!("查询 WorkBuddy 会话索引失败：{e}"))?;
+    let mut missing = 0usize;
+    for row in rows {
+        let id = row.map_err(|e| format!("读取 WorkBuddy 会话记录失败：{e}"))?;
+        if let Some(id) = id.filter(|id| !id.is_empty()) {
+            if !body_ids.contains(id.as_str()) {
+                missing += 1;
+            }
+        }
+    }
+    if missing > 0 {
+        return Err(format!(
+            "快照不完整：数据库中有 {missing} 条未删除会话缺少对应 JSONL 正文"
+        ));
+    }
+    Ok(())
 }
 
 fn copy_project_tree(
