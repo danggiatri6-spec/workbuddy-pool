@@ -159,6 +159,14 @@ export const SETTINGS_SECTIONS: SettingsSectionSpec[] = [
   {
     // 合并卡：原先「切号时同步归档」与「设置跨账号同步」是两张卡，都讲「切号时同步什么」，
     // 拆开看反而要来回比对。合起来后两个旧 id 都保留为段锚点。
+    id: "settings-workbuddy-data-roots",
+    title: "WorkBuddy 数据目录",
+    group: "account",
+    rows: ["国内版数据目录", "国际版数据目录"],
+    keywords: ["WorkBuddy", "数据目录", "缓存目录", "会话正文", "workbuddy.db", "projects", "自定义路径", "选择文件夹", "恢复默认"],
+    availability: "desktop-not-demo",
+  },
+  {
     id: "settings-account-sync",
     title: "切号与同步",
     group: "account",
