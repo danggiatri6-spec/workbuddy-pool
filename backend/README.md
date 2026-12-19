@@ -51,3 +51,20 @@ It samples at most 100 records / 2 MB by default and reports key paths and
 value types, not values. Sensitive-looking field names (message/content/text,
 auth/token/secret, etc.) are redacted. This is a schema discovery aid only;
 it does not yet decode or import actual WorkBuddy conversations.
+
+
+## Shared Quark account and cloud pull queue
+
+`buddypool.quark_registry.SharedQuarkRegistry` records one shared Quark identity
+for all WorkBuddy accounts, gives each account an independent opaque backup
+namespace, and queues a cloud pull when a new account is registered. It stores
+no Quark credentials and does not call Quark or WorkBuddy cloud-computer APIs.
+See [the shared Quark workflow](../docs/SHARED_QUARK_CLOUD_PULL.md).
+
+## Snapshot package verification
+
+`buddypool.snapshot_package` validates versioned manifests, account namespace,
+safe relative paths, content sizes and SHA-256 chunks. It can stage verified
+files into a new directory without overwriting an existing WorkBuddy profile.
+It is not a Quark downloader or a profile importer. See
+[the snapshot package format](../docs/SNAPSHOT_PACKAGE_FORMAT.md).
