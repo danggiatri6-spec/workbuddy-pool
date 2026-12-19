@@ -229,7 +229,9 @@ fn verify_session_body_coverage(
             .map_err(|e| format!("解析 sessions 表字段失败：{e}"))?
     };
     if !columns.contains("id") || !columns.contains("deleted_at") {
-        return Err("WorkBuddy sessions 表缺少 id 或 deleted_at 字段，无法确认会话正文完整性".to_string());
+        return Err(
+            "WorkBuddy sessions 表缺少 id 或 deleted_at 字段，无法确认会话正文完整性".to_string(),
+        );
     }
 
     let body_ids: std::collections::HashSet<&str> = session_bodies
@@ -442,8 +444,7 @@ mod tests {
 
     #[test]
     fn session_body_coverage_rejects_missing_live_jsonl() {
-        let root =
-            std::env::temp_dir().join(format!("wb-shift-coverage-test-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("wb-shift-coverage-test-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         let database = root.join(DATABASE_FILE);
         let connection = rusqlite::Connection::open(&database).unwrap();
