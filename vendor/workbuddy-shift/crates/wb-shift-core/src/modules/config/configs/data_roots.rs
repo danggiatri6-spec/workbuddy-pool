@@ -42,19 +42,31 @@ pub fn load_workbuddy_data_roots() -> Result<WorkBuddyDataRoots, String> {
     if !path.exists() {
         return Ok(WorkBuddyDataRoots::default());
     }
-    let raw = fs::read_to_string(path).map_err(|e| format!("读取 WorkBuddy 数据目录配置失败：{e}"))?;
+    let raw =
+        fs::read_to_string(path).map_err(|e| format!("读取 WorkBuddy 数据目录配置失败：{e}"))?;
     serde_json::from_str(&raw).map_err(|e| format!("解析 WorkBuddy 数据目录配置失败：{e}"))
 }
 
-pub fn save_workbuddy_data_root(variant: WbVariant, path: &Path) -> Result<WorkBuddyDataRoots, String> {
+pub fn save_workbuddy_data_root(
+    variant: WbVariant,
+    path: &Path,
+) -> Result<WorkBuddyDataRoots, String> {
     validate_workbuddy_data_root(path)?;
     let mut roots = load_workbuddy_data_roots()?;
-    roots.set(variant, Some(fs::canonicalize(path)
-        .map_err(|e| format!("解析 WorkBuddy 数据目录失败：{e}"))?
-        .to_string_lossy().into_owned()));
+    roots.set(
+        variant,
+        Some(
+            fs::canonicalize(path)
+                .map_err(|e| format!("解析 WorkBuddy 数据目录失败：{e}"))?
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    );
     fs::create_dir_all(store_dir()).map_err(|e| format!("创建设置目录失败：{e}"))?;
-    let raw = serde_json::to_string_pretty(&roots).map_err(|e| format!("序列化数据目录配置失败：{e}"))?;
-    atomic_write(&config_file(), &raw).map_err(|e| format!("保存 WorkBuddy 数据目录配置失败：{e}"))?;
+    let raw =
+        serde_json::to_string_pretty(&roots).map_err(|e| format!("序列化数据目录配置失败：{e}"))?;
+    atomic_write(&config_file(), &raw)
+        .map_err(|e| format!("保存 WorkBuddy 数据目录配置失败：{e}"))?;
     Ok(roots)
 }
 
@@ -65,8 +77,10 @@ pub fn clear_workbuddy_data_root(variant: WbVariant) -> Result<WorkBuddyDataRoot
         let _ = fs::remove_file(config_file());
     } else {
         fs::create_dir_all(store_dir()).map_err(|e| format!("创建设置目录失败：{e}"))?;
-        let raw = serde_json::to_string_pretty(&roots).map_err(|e| format!("序列化数据目录配置失败：{e}"))?;
-        atomic_write(&config_file(), &raw).map_err(|e| format!("保存 WorkBuddy 数据目录配置失败：{e}"))?;
+        let raw = serde_json::to_string_pretty(&roots)
+            .map_err(|e| format!("序列化数据目录配置失败：{e}"))?;
+        atomic_write(&config_file(), &raw)
+            .map_err(|e| format!("保存 WorkBuddy 数据目录配置失败：{e}"))?;
     }
     Ok(roots)
 }
@@ -76,7 +90,8 @@ pub fn validate_workbuddy_data_root(path: &Path) -> Result<(), String> {
     if !path.is_absolute() {
         return Err("WorkBuddy 数据目录必须是绝对路径".to_string());
     }
-    let metadata = fs::symlink_metadata(path).map_err(|e| format!("WorkBuddy 数据目录无法读取：{e}"))?;
+    let metadata =
+        fs::symlink_metadata(path).map_err(|e| format!("WorkBuddy 数据目录无法读取：{e}"))?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
         return Err("WorkBuddy 数据目录必须是普通目录，不能是符号链接".to_string());
     }
@@ -86,23 +101,29 @@ pub fn validate_workbuddy_data_root(path: &Path) -> Result<(), String> {
         return Err("workbuddy.db 必须是普通文件".to_string());
     }
     let projects = path.join("projects");
-    let projects_meta = fs::symlink_metadata(&projects).map_err(|e| format!("找不到 projects 目录：{e}"))?;
+    let projects_meta =
+        fs::symlink_metadata(&projects).map_err(|e| format!("找不到 projects 目录：{e}"))?;
     if !projects_meta.is_dir() || projects_meta.file_type().is_symlink() {
         return Err("projects 必须是普通目录，不能是符号链接".to_string());
     }
     let connection = Connection::open_with_flags(&db, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("workbuddy.db 无法只读打开：{e}"))?;
-    let has_sessions: bool = connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions')",
-        [], |row| row.get(0),
-    ).map_err(|e| format!("检查 WorkBuddy 数据库失败：{e}"))?;
+    let has_sessions: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("检查 WorkBuddy 数据库失败：{e}"))?;
     if !has_sessions {
         return Err("workbuddy.db 缺少 sessions 表".to_string());
     }
     let columns = {
-        let mut statement = connection.prepare("PRAGMA table_info(sessions)")
+        let mut statement = connection
+            .prepare("PRAGMA table_info(sessions)")
             .map_err(|e| format!("读取 sessions 表结构失败：{e}"))?;
-        let rows = statement.query_map([], |row| row.get::<_, String>(1))
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(1))
             .map_err(|e| format!("读取 sessions 表字段失败：{e}"))?;
         rows.collect::<Result<HashSet<_>, _>>()
             .map_err(|e| format!("解析 sessions 表字段失败：{e}"))?
@@ -128,7 +149,9 @@ pub fn validate_workbuddy_data_root(path: &Path) -> Result<(), String> {
         }
     }
     if missing > 0 {
-        return Err(format!("数据目录不完整：有 {missing} 条未删除会话缺少 JSONL 正文"));
+        return Err(format!(
+            "数据目录不完整：有 {missing} 条未删除会话缺少 JSONL 正文"
+        ));
     }
     Ok(())
 }
@@ -143,7 +166,8 @@ fn collect_jsonl_ids(directory: &Path, depth: usize) -> Result<HashSet<String>, 
     for entry in entries {
         let entry = entry.map_err(|e| format!("读取 projects 条目失败：{e}"))?;
         let path = entry.path();
-        let metadata = fs::symlink_metadata(&path).map_err(|e| format!("读取 projects 条目属性失败：{e}"))?;
+        let metadata =
+            fs::symlink_metadata(&path).map_err(|e| format!("读取 projects 条目属性失败：{e}"))?;
         if metadata.file_type().is_symlink() {
             return Err("projects 目录中包含符号链接，拒绝使用该数据目录".to_string());
         }
@@ -179,12 +203,14 @@ pub fn discover_workbuddy_data_roots() -> Vec<(WbVariant, PathBuf)> {
         candidates.push((variant, home.join(default_name)));
     }
     let mut seen = HashSet::new();
-    candidates.into_iter().filter(|(variant, path)| {
-        let key = (variant.as_str(), path.to_string_lossy().to_lowercase());
-        seen.insert(key) && validate_workbuddy_data_root(path).is_ok()
-    }).collect()
+    candidates
+        .into_iter()
+        .filter(|(variant, path)| {
+            let key = (variant.as_str(), path.to_string_lossy().to_lowercase());
+            seen.insert(key) && validate_workbuddy_data_root(path).is_ok()
+        })
+        .collect()
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -195,9 +221,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("wb-data-root-{}", Uuid::new_v4()));
         fs::create_dir_all(root.join("projects")).unwrap();
         let db = Connection::open(root.join("workbuddy.db")).unwrap();
-        db.execute_batch(
-            "CREATE TABLE sessions (id TEXT PRIMARY KEY, deleted_at INTEGER);",
-        ).unwrap();
+        db.execute_batch("CREATE TABLE sessions (id TEXT PRIMARY KEY, deleted_at INTEGER);")
+            .unwrap();
         root
     }
 
