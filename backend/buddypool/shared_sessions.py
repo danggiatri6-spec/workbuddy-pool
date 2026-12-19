@@ -55,12 +55,20 @@ class SharedSessionService:
             raise ValueError("owner_account_id must be a non-empty string of at most 256 characters")
         if not source_id or len(source_id) > 256:
             raise ValueError("source_session_id must be a non-empty string of at most 256 characters")
-        # Validate ownership before creating a remote object, avoiding orphaned blobs
-        # for unknown account IDs.
+        if not isinstance(title, str) or len(title) > 1024:
+            raise ValueError("title must be a string of at most 1024 characters")
+        # Validate ownership and all local metadata before creating a remote object.
+        # This avoids orphaned blobs for malformed requests or unknown account IDs.
         self.registry.get_accessible_binding(owner, owner)
         content_ref = self.payload_store.put_encrypted_payload(owner, source_id, plaintext)
-        if not isinstance(content_ref, str) or not content_ref.strip():
-            raise ValueError("payload store returned an invalid content reference")
+        if (
+            not isinstance(content_ref, str)
+            or not content_ref.strip()
+            or len(content_ref) > 2048
+        ):
+            raise ValueError(
+                "payload store must return a non-empty content reference of at most 2048 characters"
+            )
         return self.registry.upsert_shared_session(
             owner, source_id, title, content_ref
         )
