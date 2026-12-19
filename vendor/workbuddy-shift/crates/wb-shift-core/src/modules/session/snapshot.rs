@@ -81,7 +81,12 @@ pub fn create_session_snapshot(
     }
     fs::create_dir(destination).map_err(|e| format!("快照目录创建失败：{e}"))?;
 
-    let result = build_snapshot(&paths, variant, destination);
+    let result = build_snapshot(&paths, variant, destination).and_then(|manifest| {
+        if process::is_workbuddy_running(variant) {
+            return Err("快照期间 WorkBuddy 已启动，已取消本次快照".to_string());
+        }
+        Ok(manifest)
+    });
     if result.is_err() {
         // Only remove the directory we created. Never clean up a caller-owned path.
         let _ = fs::remove_dir_all(destination);
@@ -94,11 +99,22 @@ fn build_snapshot(
     variant: WbVariant,
     destination: &Path,
 ) -> Result<SessionSnapshotManifest, String> {
+    let source_db = paths.workbuddy_db();
+    let db_metadata = fs::symlink_metadata(&source_db)
+        .map_err(|e| format!("WorkBuddy 数据库不可用：{e}"))?;
+    if !db_metadata.is_file() || db_metadata.file_type().is_symlink() {
+        return Err("WorkBuddy 数据库必须是普通文件".to_string());
+    }
     let db_path = destination.join(DATABASE_FILE);
-    snapshot_workbuddy_db(&paths.workbuddy_db(), &db_path)?;
+    snapshot_workbuddy_db(&source_db, &db_path)?;
     let database = describe_file(destination, DATABASE_FILE)?;
 
     let source_projects = paths.projects_dir();
+    let projects_metadata = fs::symlink_metadata(&source_projects)
+        .map_err(|e| format!("WorkBuddy projects 目录不可用：{e}"))?;
+    if !projects_metadata.is_dir() || projects_metadata.file_type().is_symlink() {
+        return Err("WorkBuddy projects 必须是普通目录".to_string());
+    }
     let target_projects = destination.join("projects");
     fs::create_dir_all(&target_projects).map_err(|e| format!("快照 projects 目录创建失败：{e}"))?;
     let mut session_bodies = Vec::new();
