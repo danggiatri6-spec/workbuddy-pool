@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use wb_shift_core::modules::{config, variant::WbVariant};
 
 fn parse_variant(raw: &str) -> Result<WbVariant, String> {
-    WbVariant::parse_strict(raw).ok_or_else(|| format!("未知的 WorkBuddy 档位：{raw}（只接受 cn / ai）"))
+    WbVariant::parse_strict(raw)
+        .ok_or_else(|| format!("未知的 WorkBuddy 档位：{raw}（只接受 cn / ai）"))
 }
 
 #[tauri::command]
@@ -16,11 +17,16 @@ pub async fn get_workbuddy_data_roots() -> Result<serde_json::Value, String> {
             .map(|(variant, path)| json!({ "variant": variant.as_str(), "path": path }))
             .collect::<Vec<_>>();
         Ok(json!({ "saved": saved, "discovered": discovered }))
-    }).await.map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn validate_workbuddy_data_root(variant: String, path: String) -> Result<serde_json::Value, String> {
+pub async fn validate_workbuddy_data_root(
+    variant: String,
+    path: String,
+) -> Result<serde_json::Value, String> {
     let variant = parse_variant(&variant)?;
     tauri::async_runtime::spawn_blocking(move || {
         config::validate_workbuddy_data_root(&PathBuf::from(path))?;
@@ -29,7 +35,10 @@ pub async fn validate_workbuddy_data_root(variant: String, path: String) -> Resu
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn save_workbuddy_data_root(variant: String, path: String) -> Result<serde_json::Value, String> {
+pub async fn save_workbuddy_data_root(
+    variant: String,
+    path: String,
+) -> Result<serde_json::Value, String> {
     let variant = parse_variant(&variant)?;
     tauri::async_runtime::spawn_blocking(move || {
         let roots = config::save_workbuddy_data_root(variant, &PathBuf::from(path))?;
