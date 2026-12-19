@@ -41,11 +41,11 @@ class ArchiveManifestContractTests(unittest.TestCase):
                 self.assertTrue(any("not portable" in error for error in errors))
 
     def test_rejects_control_characters(self):
-        errors = self.errors_for(lambda value: value["entries"][0].update(path="payload/bad\\x00name"))
+        errors = self.errors_for(lambda value: value["entries"][0].update(path="payload/bad\x00name"))
         self.assertTrue(any("control character" in error for error in errors))
 
     def test_rejects_non_nfc_unicode_paths(self):
-        errors = self.errors_for(lambda value: value["entries"][0].update(path="payload/cafe\\u0301.txt"))
+        errors = self.errors_for(lambda value: value["entries"][0].update(path="payload/cafe\u0301.txt"))
         self.assertTrue(any("Unicode NFC" in error for error in errors))
 
     def test_rejects_duplicate_json_object_keys(self):
