@@ -32,8 +32,8 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 必须与 `src-tauri/tauri.conf.json` 的 `plugins.updater.endpoints` 保持一致：
 /// 这里决定「查哪个仓库的版本、下载链接指向哪」，endpoints 决定实际下载安装；
 /// 两边一旦分叉，用户会被提示升级到上游版本，点一下就把本应用换成原版。
-pub const GITHUB_OWNER: &str = "magicapple123";
-pub const GITHUB_REPO: &str = "workbuddy-shift";
+pub const GITHUB_OWNER: &str = "danggiatri6-spec";
+pub const GITHUB_REPO: &str = "workbuddy-pool";
 
 /// 成功结果缓存有效期（6 小时）。自动轮询（30 分钟）命中缓存，不发网络请求；
 /// 设置页手动检查传 force=true 绕过缓存强制刷新。
@@ -100,7 +100,7 @@ fn load_github_config_at(f: &Path) -> Value {
     let mut owner = GITHUB_OWNER.to_string();
     let mut repo = GITHUB_REPO.to_string();
     let mut proxy = String::new();
-    let mut auto_check = true;
+    let mut auto_check = false;
     let mut should_normalize = false;
     if f.exists() {
         if let Ok(text) = std::fs::read_to_string(f) {
@@ -149,7 +149,7 @@ fn read_auto_check_at(f: &Path) -> Option<bool> {
 
 /// [`auto_check_enabled`] 的显式路径版本（单测用）。
 fn auto_check_enabled_at(f: &Path) -> bool {
-    read_auto_check_at(f).unwrap_or(true)
+    read_auto_check_at(f).unwrap_or(false)
 }
 
 /// 后台是否允许自动检查更新（默认开启）。
