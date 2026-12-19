@@ -68,3 +68,13 @@ safe relative paths, content sizes and SHA-256 chunks. It can stage verified
 files into a new directory without overwriting an existing WorkBuddy profile.
 It is not a Quark downloader or a profile importer. See
 [the snapshot package format](../docs/SNAPSHOT_PACKAGE_FORMAT.md).
+
+
+## Automatic account-index reconciliation
+
+`buddypool.account_reconciler.reconcile_accounts_file` reads the account index
+path supplied by the local agent, extracts stable `id` fields only, and
+idempotently registers newly discovered accounts. It does not persist UIDs,
+tokens, or other account profile fields. The agent should call it at startup
+and periodically (or after a supported account-change notification) so newly
+added WorkBuddy accounts are queued without another Quark login.
