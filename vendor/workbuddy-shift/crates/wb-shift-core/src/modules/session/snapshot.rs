@@ -58,12 +58,27 @@ pub fn create_session_snapshot(
     if destination.exists() {
         return Err("快照目标已存在，拒绝覆盖".to_string());
     }
-    if !paths.projects_dir().is_dir() {
+    if destination.file_name().is_none() {
+        return Err("快照目标路径无效".to_string());
+    }
+    let projects_dir = paths.projects_dir();
+    if !projects_dir.is_dir() {
         return Err("WorkBuddy projects 目录不存在，无法创建完整快照".to_string());
     }
 
-    fs::create_dir_all(destination.parent().ok_or("快照目标缺少父目录")?)
-        .map_err(|e| format!("快照父目录创建失败：{e}"))?;
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|e| format!("快照父目录创建失败：{e}"))?;
+    let canonical_parent = fs::canonicalize(parent)
+        .map_err(|e| format!("快照父目录解析失败：{e}"))?;
+    let canonical_projects = fs::canonicalize(&projects_dir)
+        .map_err(|e| format!("WorkBuddy projects 目录解析失败：{e}"))?;
+    let destination_name = destination.file_name().ok_or("快照目标路径无效")?;
+    if canonical_parent.join(destination_name).starts_with(&canonical_projects) {
+        return Err("快照目标不能放在 WorkBuddy projects 目录内".to_string());
+    }
     fs::create_dir(destination).map_err(|e| format!("快照目录创建失败：{e}"))?;
 
     let result = build_snapshot(&paths, variant, destination);
