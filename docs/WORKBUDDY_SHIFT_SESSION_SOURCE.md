@@ -34,7 +34,7 @@ The existing Tauri command module is `src-tauri/src/commands/sessions.rs`, re-ex
 
 The first Shift-native snapshot/export implementation now exists in `modules/session/snapshot.rs`, is re-exported from `session::`, and is exposed through the Tauri `create_session_snapshot` command. The command runs the blocking snapshot work through `spawn_blocking`. The current package is a directory (not a ZIP stream): it contains a SQLite online-backup snapshot, recursively copied `projects/**/*.jsonl` files, and a version-1 `manifest.json` with sizes and SHA-256 digests. The implementation shares Shift's variant operation lock and checks the WorkBuddy process before and after acquiring it.
 
-This is an initial export primitive, not a completed end-user workflow. It currently exports JSONL bodies found under `projects/`; it does not yet prove every database session row has a corresponding body, include attachments or other auxiliary artifacts, provide a restore/import path, or expose a finished UI flow. The Python backend must not guess a user's home directory or open a live WorkBuddy database independently.
+This is an initial export primitive, not a completed end-user workflow. Before publishing the package, it now checks the snapshot database's non-deleted `sessions` rows against the copied JSONL filename set and fails closed if any live row has no body. It still does not include attachments or other auxiliary artifacts, provide a restore/import path, or expose a finished UI flow. The Python backend must not guess a user's home directory or open a live WorkBuddy database independently.
 
 The export operation must:
 
@@ -77,7 +77,7 @@ All paths must be normalized relative paths. The importer must reject absolute p
 
 Implemented in BuddyPool backend: shared session metadata index, history revisions, cross-account read/search, and an injectable encrypted-payload-store interface.
 
-Still not implemented: a package decoder/restore path, complete database-to-body referential validation, attachment/auxiliary artifact capture, production authenticated encryption, durable blob storage, Quark transport, cloud-computer transfer, and the user-facing UI. The export command is wired into Tauri's invoke handler, but no UI currently calls it. CI must pass before this Rust implementation is considered validated.
+Still not implemented: a package decoder/restore path, attachment/auxiliary artifact capture, production authenticated encryption, durable blob storage, Quark transport, cloud-computer transfer, and the user-facing UI. The current referential check covers every non-deleted row in the snapshot database; it does not yet validate each JSONL payload's internal conversation identity or attachment references. The export command is wired into Tauri's invoke handler, but no UI currently calls it. CI must pass before this Rust implementation is considered validated.
 
 
 ## Custom WorkBuddy data roots
@@ -87,7 +87,10 @@ through the Tauri `create_session_snapshot` command. When supplied, this directo
 is used instead of the selected variant's default `WbVariant::data_root()`.
 It must be a normal directory containing both `workbuddy.db` and `projects/`;
 the existing process gate, variant operation lock, SQLite online backup, streamed
-JSONL copy, and SHA-256 verification still apply. The custom path is not persisted
+JSONL copy, and SHA-256 verification still apply. After copying, the snapshot
+database is checked for a `sessions` table with `id` and `deleted_at` fields;
+every non-deleted session ID must have a corresponding `.jsonl` file under
+`projects/`, otherwise export fails rather than silently producing a partial backup. The custom path is not persisted
 as an account setting yet, and source UID is left unset because the default
 variant auth file cannot safely identify a custom data root. Automatic discovery
 of non-default roots and UI directory selection remain pending.
