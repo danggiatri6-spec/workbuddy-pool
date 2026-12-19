@@ -6,8 +6,8 @@ A separately authorized provider adapter/cloud-computer agent must do transfers.
 """
 from __future__ import annotations
 
-import hashlib
 import sqlite3
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -89,8 +89,8 @@ class SharedQuarkRegistry:
 
     @staticmethod
     def _remote_prefix(account_id: str) -> str:
-        digest = hashlib.sha256(account_id.encode("utf-8")).hexdigest()[:24]
-        return f"BuddyPool/accounts/{digest}/"
+        # Random persisted namespace: do not expose or hash guessable account IDs.
+        return f"BuddyPool/accounts/{uuid.uuid4().hex}/"
 
     @staticmethod
     def _require_id(value: str, label: str) -> str:
