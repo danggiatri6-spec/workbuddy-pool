@@ -17,6 +17,19 @@ Relevant pinned source locations:
 - `crates/wb-shift-core/src/modules/session/query.rs`
 - `src-tauri/src/commands/sessions.rs`
 
+## Verified reusable Shift primitives
+
+The pinned source already exposes most of the low-level building blocks needed for a safe exporter:
+
+- `session::SessionPaths::for_variant(variant)` resolves the correct data root and Shift-owned backup/lock roots.
+- `session::list_sessions_for_account(account)` provides the account-scoped, non-deleted session list and preserves the stable source conversation IDs.
+- `session::find_project_jsonl(paths, conversation_id)` resolves both supported JSONL layouts: `projects/{id}.jsonl` and `projects/{workspace}/{id}.jsonl`.
+- `session::snapshot_workbuddy_db(source, destination)` is already backed by SQLite's online backup API and runs a read-back integrity check. It is crate-private and therefore should be reused from a new module under the core crate, not called directly by the Tauri crate.
+- `session_link::try_acquire_variant_ops_lock(paths, variant)` is the existing per-variant operation lock used by session copy/sync. A snapshot operation should share this lock so it cannot interleave with Shift's own copy/sync mutations.
+- `process::is_workbuddy_running(variant)` is the existing process probe. Follow the existing session mutation policy: refuse or defer a snapshot if the selected account is the currently active WorkBuddy account and the client is running; do not silently copy a live set of files.
+
+The existing Tauri command module is `src-tauri/src/commands/sessions.rs`, re-exported by `commands/mod.rs`; the command should remain a thin `spawn_blocking` wrapper. The core implementation belongs under `crates/wb-shift-core/src/modules/session/` so it can reuse crate-private snapshot and path helpers without widening their visibility.
+
 ## Integration boundary
 
 The first production integration should be a Shift-native snapshot/export command, invoked from the existing Tauri command boundary. It should call the existing core session/path utilities and return a versioned package or stream to BuddyPool. Do not let the Python backend guess a user's home directory or open a live WorkBuddy database independently.
