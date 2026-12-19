@@ -74,6 +74,25 @@ class CloudPullWorkerTests(unittest.TestCase):
             self.registry, FakeProvider(self.namespace), FakeRestorer()
         ).run_once())
 
+    def test_missing_cloud_profile_fails_closed(self):
+        self.registry.register_workbuddy_account("wb-no-profile")
+        provider = FakeProvider(self.namespace)
+        restorer = FakeRestorer()
+        worker = CloudPullWorker(self.registry, provider, restorer)
+        self.assertTrue(worker.run_once())
+        failed = [job for job in self.registry.list_jobs() if job.workbuddy_account_id == "wb-no-profile"]
+        self.assertEqual(failed[0].status, "failed")
+        self.assertEqual(restorer.restored, [])
+
+    def test_cloud_restore_error_is_recorded_without_marking_available(self):
+        class FailingRestorer:
+            def restore_profile(self, cloud_profile_id, staged_snapshot):
+                raise RuntimeError("simulated restore failure")
+
+        worker = CloudPullWorker(self.registry, FakeProvider(self.namespace), FailingRestorer())
+        self.assertTrue(worker.run_once())
+        self.assertEqual(self.registry.list_jobs()[0].status, "failed")
+
     def test_job_is_atomically_claimed_and_not_claimed_twice(self):
         first = self.registry.claim_next_job()
         second = self.registry.claim_next_job()
