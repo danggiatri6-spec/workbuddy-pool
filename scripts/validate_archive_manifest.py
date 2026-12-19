@@ -58,7 +58,7 @@ def main():
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     problems = validate_manifest(manifest, schema)
     if problems:
-        print("\\n".join(problems), file=sys.stderr)
+        print("\n".join(problems), file=sys.stderr)
         raise SystemExit(1)
     print("archive-manifest-v1 fixture: valid")
 
