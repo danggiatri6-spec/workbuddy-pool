@@ -62,6 +62,7 @@ mod query;
 mod recovery;
 mod run;
 mod sync;
+mod snapshot;
 
 pub use copy::{
     copy_sessions_cross, copy_sessions_cross_opts, copy_sessions_cross_opts_with_migrate,
@@ -71,6 +72,7 @@ pub use copy::{
 };
 pub(crate) use exec::snapshot_workbuddy_db;
 pub use paths::{workbuddy_db_path, LinkNamespace, SessionPaths};
+pub use snapshot::{create_session_snapshot, SessionSnapshotManifest, SnapshotFile};
 use query::*;
 pub use query::{
     current_user_uid, list_sessions_for_account, list_sessions_for_user, session_copy_supported_at,
