@@ -214,6 +214,35 @@ class SharedQuarkRegistry:
         return PullJob(row["job_id"], row["workbuddy_account_id"],
                        row["remote_prefix"], row["cloud_profile_id"], "downloading")
 
+    def list_accessible_bindings(self, requesting_account_id: str) -> list[AccountBinding]:
+        """Return every registered account binding to any registered account.
+
+        Account IDs remain independent identities/ownership labels, not read
+        boundaries. This is the shared-data-pool read policy used by account
+        switching and cross-account session discovery.
+        """
+        requester = self._require_id(requesting_account_id, "requesting_account_id")
+        with self._connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?",
+                (requester,),
+            ).fetchone()
+            if not exists:
+                raise KeyError(f"Unknown WorkBuddy account: {requester}")
+        return self.list_bindings()
+
+    def get_accessible_binding(
+        self, requesting_account_id: str, owner_account_id: str
+    ) -> AccountBinding:
+        """Read another account's ownership/binding metadata from the shared pool."""
+        requester = self._require_id(requesting_account_id, "requesting_account_id")
+        owner = self._require_id(owner_account_id, "owner_account_id")
+        accessible = self.list_accessible_bindings(requester)
+        for binding in accessible:
+            if binding.workbuddy_account_id == owner:
+                return binding
+        raise KeyError(f"Unknown WorkBuddy account: {owner}")
+
     def list_bindings(self) -> list[AccountBinding]:
         with self._connect() as conn:
             quark = conn.execute(
