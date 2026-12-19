@@ -72,12 +72,12 @@ pub use copy::{
 };
 pub(crate) use exec::snapshot_workbuddy_db;
 pub use paths::{workbuddy_db_path, LinkNamespace, SessionPaths};
-pub use snapshot::{
-    create_session_snapshot, create_session_snapshot_at, SessionSnapshotManifest, SnapshotFile,
-};
 use query::*;
 pub use query::{
     current_user_uid, list_sessions_for_account, list_sessions_for_user, session_copy_supported_at,
+};
+pub use snapshot::{
+    create_session_snapshot, create_session_snapshot_at, SessionSnapshotManifest, SnapshotFile,
 };
 // 目前只有测试里的「替换库文件」路径需要先释放连接；生产 rename 路径若要用，再去掉 cfg。
 #[cfg(test)]
