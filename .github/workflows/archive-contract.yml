@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - "schemas/**"
-      - "tests/fixtures/archive-manifest-v1.valid.json"
+      - "tests/fixtures/**"\n      - "tests/test_archive_manifest_contract.py"
       - "scripts/validate_archive_manifest.py"
       - ".github/workflows/archive-contract.yml"
   push:
