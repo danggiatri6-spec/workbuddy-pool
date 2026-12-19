@@ -237,8 +237,11 @@ fn describe_file(root: &Path, relative: &str) -> Result<SnapshotFile, String> {
 }
 
 fn verify_snapshot_files(root: &Path, manifest: &SessionSnapshotManifest) -> Result<(), String> {
-    if manifest.format_version != SNAPSHOT_FORMAT {
-        return Err("不支持的快照格式版本".to_string());
+    if manifest.format != "workbuddy-shift-session-snapshot"
+        || manifest.format_version != SNAPSHOT_FORMAT
+        || manifest.source_product != "WorkBuddy Shift"
+    {
+        return Err("不支持的快照格式或来源产品".to_string());
     }
     if manifest.database.path != DATABASE_FILE {
         return Err("快照数据库路径不符合格式约定".to_string());
@@ -322,9 +325,12 @@ mod tests {
         fs::write(root.join(DATABASE_FILE), b"db").unwrap();
         fs::write(root.join("secret.txt"), b"not a session").unwrap();
         let manifest = SessionSnapshotManifest {
+            format: "workbuddy-shift-session-snapshot".to_string(),
             format_version: SNAPSHOT_FORMAT,
             snapshot_id: Uuid::new_v4().to_string(),
+            source_product: "WorkBuddy Shift".to_string(),
             source_variant: "Cn".to_string(),
+            source_uid: None,
             created_at: 1,
             database: describe_file(&root, DATABASE_FILE).unwrap(),
             session_bodies: vec![describe_file(&root, "secret.txt").unwrap()],
