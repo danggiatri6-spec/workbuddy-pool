@@ -31,7 +31,7 @@ def validate_manifest(manifest, schema):
     if len(paths) != len(set(paths)):
         problems.append("entry paths must be unique")
     for path in paths:
-        if path.startswith("/") or "\\\\" in path or "//" in path:
+        if path.startswith("/") or "\\" in path or "//" in path:
             problems.append(f"unsafe archive path: {path!r}")
             continue
         if any(part in ("", ".", "..") for part in path.split("/")):
