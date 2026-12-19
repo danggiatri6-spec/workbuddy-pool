@@ -1,0 +1,71 @@
+name: Import pinned WorkBuddy Shift baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_import:
+        description: Type IMPORT_SHIFT_8965F97 to confirm
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shift-source-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: inputs.confirm_import == 'IMPORT_SHIFT_8965F97'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: integration/shift-baseline
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Import pinned upstream source
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="https://github.com/magicapple123/workbuddy-shift.git"
+          commit="8965f97f41f191f0d7a8f70388452fe789682ac9"
+          prefix="vendor/workbuddy-shift"
+
+          if [[ -e "$prefix" ]]; then
+            echo "Refusing to overwrite existing $prefix" >&2
+            exit 1
+          fi
+
+          git remote add shift-upstream "$upstream"
+          git fetch --no-tags shift-upstream "$commit"
+          test "$(git rev-parse FETCH_HEAD)" = "$commit"
+          git subtree add --prefix="$prefix" shift-upstream "$commit" \
+            -m "vendor: import WorkBuddy Shift $commit"
+
+      - name: Verify workspace and license files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f vendor/workbuddy-shift/Cargo.toml
+          test -f vendor/workbuddy-shift/LICENSE
+          test -f vendor/workbuddy-shift/NOTICE
+          for member in crates/wb-shift-core crates/wb-shift-server crates/companion-core crates/companion-runtime crates/companion-desktop src-tauri; do
+            test -f "vendor/workbuddy-shift/$member/Cargo.toml"
+          done
+
+      - name: Push imported baseline
+        run: git push origin HEAD:refs/heads/integration/shift-baseline
+
+      - name: Summary
+        run: |
+          {
+            echo "## Pinned Shift source imported"
+            echo "- Commit: 8965f97f41f191f0d7a8f70388452fe789682ac9"
+            echo "- Path: vendor/workbuddy-shift"
+            echo "- Six workspace members, LICENSE and NOTICE verified"
+            echo "- Build and tests are not implied by source import."
+          } >> "$GITHUB_STEP_SUMMARY"
