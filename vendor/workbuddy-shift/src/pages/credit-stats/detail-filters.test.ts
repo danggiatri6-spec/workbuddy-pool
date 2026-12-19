@@ -1,0 +1,235 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CreditOfficialUsageRequest, CreditResource } from "@/lib/types";
+import type { StatsRangeKey } from "@/lib/stats-range";
+
+import {
+  extractRequestDateKey,
+  filterRequestsByAccountAndRange,
+  isRequestInRange,
+  sortResourcesByExpiry,
+} from "./detail-filters";
+
+const NOW = new Date(2026, 10, 26, 15, 30);
+
+function localDateKeyOf(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function request(accountId: string, requestTime: string): CreditOfficialUsageRequest {
+  return {
+    accountId,
+    accountName: accountId === "a" ? "账号 A" : "账号 B",
+    requestId: `${accountId}-${requestTime}`,
+    credit: 1,
+    model: "model",
+    client: "cli",
+    requestTime,
+  };
+}
+
+function resource(packageCode: string, startAt: number | null | undefined): CreditResource {
+  return {
+    packageCode,
+    packageName: packageCode,
+    total: 100,
+    remaining: 50,
+    used: 50,
+    status: 0,
+    startAt,
+    expireAt: null,
+    expired: false,
+    expiringSoon: false,
+  };
+}
+
+/** 本地时间 `2026-{month}-{day} 10:00` 的毫秒时间戳。 */
+const at = (month: number, day: number, year = 2026) => new Date(year, month - 1, day, 10).getTime();
+
+/** 带上到期时间的资源包，其余字段与 `resource()` 一致。 */
+function expiring(packageCode: string, expireAt: number | null): CreditResource {
+  return { ...resource(packageCode, at(11, 1)), expireAt };
+}
+
+/**
+ * `statsDateInRange` 的「近 N 天」下界按系统时钟计算，`now` 只是参考日；
+ * 这里把系统时间一并固定，两个口径才指向同一天。
+ */
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("请求日期范围（复用 statsDateInRange）", () => {
+  const rows = [
+    request("a", "2026-11-26 10:00:00"),
+    request("b", "2026-11-26 09:00:00"),
+    request("a", "2026-11-20 10:00:00"),
+    request("a", "2026-11-19 10:00:00"),
+    request("a", "2026-11-01 10:00:00"),
+    request("a", "2026-10-28 10:00:00"),
+    request("b", "2026-10-27 10:00:00"),
+    request("a", "2026-08-29 10:00:00"),
+    request("b", "2026-08-28 10:00:00"),
+  ];
+
+  it("覆盖 today / 7d / 30d / 90d / month / all 的首尾边界", () => {
+    const count = (range: StatsRangeKey) => filterRequestsByAccountAndRange(rows, null, range, NOW).length;
+    expect(count("all")).toBe(9);
+    expect(count("today")).toBe(2);
+    expect(count("7d")).toBe(3);
+    expect(count("30d")).toBe(6);
+    expect(count("90d")).toBe(8);
+    expect(count("month")).toBe(5);
+  });
+
+  it("不传 now 时以当前时间为参考日", () => {
+    expect(filterRequestsByAccountAndRange(rows, null, "today")).toHaveLength(2);
+    expect(filterRequestsByAccountAndRange(rows, null, "90d")).toHaveLength(8);
+  });
+
+  it("跨月与跨年仍按自然日计算", () => {
+    const crossMonth = new Date(2026, 11, 3, 8, 0);
+    vi.setSystemTime(crossMonth);
+    expect(isRequestInRange(request("a", "2026-11-27 00:00:00"), "7d", crossMonth)).toBe(true);
+    expect(isRequestInRange(request("a", "2026-11-26 23:59:59"), "7d", crossMonth)).toBe(false);
+    expect(isRequestInRange(request("a", "2026-11-04 00:00:00"), "30d", crossMonth)).toBe(true);
+    expect(isRequestInRange(request("a", "2026-11-03 23:59:59"), "30d", crossMonth)).toBe(false);
+    expect(isRequestInRange(request("a", "2026-11-30 12:00:00"), "month", crossMonth)).toBe(false);
+    expect(isRequestInRange(request("a", "2026-12-01 00:00:00"), "month", crossMonth)).toBe(true);
+
+    const crossYear = new Date(2027, 0, 3, 8, 0);
+    vi.setSystemTime(crossYear);
+    expect(isRequestInRange(request("a", "2026-12-28 00:00:00"), "7d", crossYear)).toBe(true);
+    expect(isRequestInRange(request("a", "2026-12-27 23:59:59"), "7d", crossYear)).toBe(false);
+    expect(isRequestInRange(request("a", "2026-12-05 00:00:00"), "30d", crossYear)).toBe(true);
+    expect(isRequestInRange(request("a", "2026-12-04 23:59:59"), "30d", crossYear)).toBe(false);
+    expect(isRequestInRange(request("a", "2027-01-01 00:00:00"), "month", crossYear)).toBe(true);
+    expect(isRequestInRange(request("a", "2026-12-31 23:59:59"), "month", crossYear)).toBe(false);
+  });
+
+  it("具体范围与账号取交集，all 保留所有已加载明细", () => {
+    expect(filterRequestsByAccountAndRange(rows, "a", "30d", NOW).map((row) => row.requestTime)).toEqual([
+      "2026-11-26 10:00:00",
+      "2026-11-20 10:00:00",
+      "2026-11-19 10:00:00",
+      "2026-11-01 10:00:00",
+      "2026-10-28 10:00:00",
+    ]);
+    expect(filterRequestsByAccountAndRange(rows, "b", "month", NOW).map((row) => row.requestTime)).toEqual([
+      "2026-11-26 09:00:00",
+    ]);
+    expect(filterRequestsByAccountAndRange(rows, "a", "all", NOW)).toHaveLength(6);
+    expect(filterRequestsByAccountAndRange(rows, "missing", "all", NOW)).toEqual([]);
+  });
+
+  it("非法时间在 all 保留，在具体范围排除", () => {
+    const invalid = [request("a", "invalid")];
+    expect(filterRequestsByAccountAndRange(invalid, null, "all", NOW)).toHaveLength(1);
+    for (const range of ["today", "7d", "30d", "90d", "month"] as const) {
+      expect(filterRequestsByAccountAndRange(invalid, null, range, NOW)).toEqual([]);
+    }
+  });
+
+  it("非法参考日下具体范围一律不命中", () => {
+    const invalidNow = new Date(Number.NaN);
+    expect(filterRequestsByAccountAndRange(rows, null, "today", invalidNow)).toEqual([]);
+    expect(filterRequestsByAccountAndRange(rows, null, "all", invalidNow)).toHaveLength(9);
+  });
+
+  it("不修改输入数组，返回新数组", () => {
+    const original = rows.map((row) => ({ ...row }));
+    const result = filterRequestsByAccountAndRange(rows, "a", "7d", NOW);
+    expect(rows).toEqual(original);
+    expect(result).not.toBe(rows);
+    expect(result[0]).toBe(rows[0]);
+  });
+});
+
+describe("请求时间解析", () => {
+  it("识别本地日期与 YYYY-MM-DD HH:mm:ss", () => {
+    expect(extractRequestDateKey("2026-11-26 00:17:44")).toBe("2026-11-26");
+    expect(extractRequestDateKey(" 2026-11-26T23:59:59.123 ")).toBe("2026-11-26");
+    expect(extractRequestDateKey("2026-11-26 10:20")).toBe("2026-11-26");
+    expect(extractRequestDateKey("2026-11-26")).toBe("2026-11-26");
+  });
+
+  it("RFC3339 与带时区字符串换算成本地日期", () => {
+    const instant = Date.parse("2026-11-26T22:30:00.000Z");
+    const expected = localDateKeyOf(new Date(instant));
+    expect(extractRequestDateKey("2026-11-26T22:30:00Z")).toBe(expected);
+    expect(extractRequestDateKey("2026-11-27T06:30:00+08:00")).toBe(expected);
+    expect(extractRequestDateKey("2026-11-27T06:30:00+0800")).toBe(expected);
+    expect(extractRequestDateKey("2026-11-26 22:30:00.123456Z")).toBe(expected);
+    expect(extractRequestDateKey("2026-11-26T17:30:00-05:00")).toBe(expected);
+  });
+
+  it("带时区的请求按本地日期参与范围过滤", () => {
+    const lateYesterday = new Date(2026, 10, 25, 23, 30).toISOString();
+    const earlyToday = new Date(2026, 10, 26, 0, 30).toISOString();
+    const zoned = [request("a", lateYesterday), request("a", earlyToday)];
+    expect(filterRequestsByAccountAndRange(zoned, null, "today", NOW).map((row) => row.requestTime)).toEqual([
+      earlyToday,
+    ]);
+  });
+
+  it("识别秒与毫秒时间戳", () => {
+    const instant = new Date(2026, 10, 26, 12, 0).getTime();
+    expect(extractRequestDateKey(String(instant))).toBe("2026-11-26");
+    expect(extractRequestDateKey(String(Math.floor(instant / 1000)))).toBe("2026-11-26");
+    const stamped = [
+      request("a", String(Math.floor(new Date(2026, 10, 26, 12, 0).getTime() / 1000))),
+      request("a", String(new Date(2026, 10, 25, 12, 0).getTime())),
+    ];
+    expect(filterRequestsByAccountAndRange(stamped, null, "today", NOW)).toHaveLength(1);
+  });
+
+  it("非法日期、时间和格式返回 null", () => {
+    const invalid = ["", "not-a-date", "2026/11/26", "2026-02-30", "2026-11-26 24:00:00", "1764134400000.5"];
+    expect(invalid.map(extractRequestDateKey)).toEqual(invalid.map(() => null));
+  });
+});
+
+describe("资源包到期排序", () => {
+  const codesOf = (input: readonly CreditResource[]) => sortResourcesByExpiry(input).map((row) => row.packageCode);
+
+  it("按最早到期在前排序，不受后端原始顺序影响", () => {
+    const input = [
+      expiring("12-31", at(12, 31)),
+      expiring("11-30", at(11, 30)),
+      expiring("11-15", at(11, 15)),
+    ];
+    expect(codesOf(input)).toEqual(["11-15", "11-30", "12-31"]);
+  });
+
+  it("缺失 / 无效到期时间（长期包）统一落到末尾", () => {
+    const missing: CreditResource = { ...resource("never-undefined", at(11, 1)), expireAt: undefined as unknown as null };
+    const input = [
+      expiring("never-null", null),
+      expiring("11-30", at(11, 30)),
+      missing,
+      expiring("never-invalid", Number.NaN),
+      expiring("11-15", at(11, 15)),
+    ];
+    const result = codesOf(input);
+    expect(result.slice(0, 2)).toEqual(["11-15", "11-30"]);
+    expect(result.slice(2).sort()).toEqual(["never-invalid", "never-null", "never-undefined"]);
+  });
+
+  it("到期时间相同时保持后端原顺序", () => {
+    const input = [expiring("b", at(11, 30)), expiring("a", at(11, 30)), expiring("c", at(11, 15))];
+    expect(codesOf(input)).toEqual(["c", "b", "a"]);
+  });
+
+  it("不修改输入数组，返回新的元素顺序", () => {
+    const input = [expiring("late", at(12, 1)), expiring("early", at(11, 1))];
+    const snapshot = input.map((row) => row.packageCode);
+    const result = sortResourcesByExpiry(input);
+    expect(input.map((row) => row.packageCode)).toEqual(snapshot);
+    expect(result).not.toBe(input);
+    expect(codesOf(input)).toEqual(["early", "late"]);
+  });
+});
