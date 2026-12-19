@@ -24,7 +24,7 @@ See [the Shift integration gate](docs/SHIFT_INTEGRATION_GATE.md) and [the curren
 8. Usage/credit statistics and quota/expiry reminders where reliable provider data is available.
 9. Backup, restore, dry-run, conflict handling and rollback for local data operations.
 
-See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md), [Official WorkBuddy Cloud Integration](docs/WORKBUDDY_OFFICIAL_CLOUD_INTEGRATION.md), and [Baidu + Quark Backup](docs/BAIDU_QUARK_BACKUP.md). Baidu Netdisk is planned through its official OAuth/API path (production access requires developer approval); Quark Drive currently uses its official Skill/manual workflow until a supported public upload API is verified.
+See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md), [Official WorkBuddy Cloud Integration](docs/WORKBUDDY_OFFICIAL_CLOUD_INTEGRATION.md), [Quark Drive Backup](docs/BAIDU_QUARK_BACKUP.md), and [Incremental Conversation Backup](docs/SESSION_INCREMENTAL_BACKUP.md). Quark Drive is the only netdisk destination in the current phase; official Skill handoff is preferred, and direct background upload remains gated on a documented supported API/SDK.
 
 ## Safety and integration boundaries
 
