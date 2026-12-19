@@ -173,7 +173,11 @@ fn collect_jsonl_ids(directory: &Path, depth: usize) -> Result<HashSet<String>, 
             return Err("projects 目录中包含符号链接，拒绝使用该数据目录".to_string());
         }
         if metadata.is_dir() {
-            ids.extend(collect_jsonl_ids(&path, depth + 1)?);
+            for id in collect_jsonl_ids(&path, depth + 1)? {
+                if !ids.insert(id.clone()) {
+                    return Err(format!("projects 中存在重复会话正文 ID：{id}"));
+                }
+            }
         } else if metadata.is_file() && path.extension().is_some_and(|ext| ext == "jsonl") {
             let stem = path
                 .file_stem()
@@ -292,6 +296,22 @@ mod tests {
         .unwrap();
         let error = validate_workbuddy_data_root(&root).unwrap_err();
         assert!(error.contains("身份不匹配"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_data_root_missing_live_session_jsonl() {
+        let root = fixture_root();
+        let connection = Connection::open(root.join("workbuddy.db")).unwrap();
+        connection
+            .execute(
+                "INSERT INTO sessions (id, deleted_at) VALUES (?1, NULL)",
+                ["live-session"],
+            )
+            .unwrap();
+        drop(connection);
+        let error = validate_workbuddy_data_root(&root).unwrap_err();
+        assert!(error.contains("缺少 JSONL 正文"));
         fs::remove_dir_all(root).unwrap();
     }
 
