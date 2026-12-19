@@ -51,6 +51,25 @@ class SharedQuarkRegistryTests(unittest.TestCase):
         self.registry.register_workbuddy_account("wb-a")
         self.assertEqual(len(self.registry.list_jobs("queued")), 1)
 
+    def test_reconnecting_same_shared_quark_does_not_requeue_completed_accounts(self):
+        self.registry.connect_shared_quark("quark-account-1")
+        self.registry.register_workbuddy_account("wb-a")
+        job = self.registry.list_jobs("queued")[0]
+        for status in ("downloading", "verifying", "applying", "available"):
+            self.registry.transition_job(job.job_id, status)
+        self.registry.connect_shared_quark("quark-account-1")
+        self.assertEqual(self.registry.list_jobs("queued"), [])
+
+    def test_failed_job_can_be_retried_explicitly(self):
+        self.registry.connect_shared_quark("quark-account-1")
+        self.registry.register_workbuddy_account("wb-a")
+        job = self.registry.list_jobs("queued")[0]
+        self.registry.transition_job(job.job_id, "failed", "network_error")
+        retry = self.registry.retry_failed("wb-a")
+        self.assertIsNotNone(retry)
+        self.assertEqual(retry.status, "queued")
+        self.assertEqual(self.registry.list_bindings()[0].state, "queued")
+
     def test_job_state_machine_rejects_skipping_verification(self):
         self.registry.connect_shared_quark("quark-account-1")
         self.registry.register_workbuddy_account("wb-a")
@@ -64,4 +83,3 @@ class SharedQuarkRegistryTests(unittest.TestCase):
         self.assertEqual(self.registry.list_bindings()[0].state, "available")
 
 
-if __[i] === 0) {}
