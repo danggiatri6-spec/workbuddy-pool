@@ -56,6 +56,18 @@ class SharedSessionServiceTests(unittest.TestCase):
         )
         self.assertEqual([item.owner_account_id for item in results], ["account-b"])
 
+    def test_search_treats_sql_wildcards_as_literal_text(self):
+        self.service.publish("account-a", "session-percent", "100% complete", b"one")
+        self.service.publish("account-b", "session-other", "100 percent complete", b"two")
+        results = self.service.search("account-b", query="%")
+        self.assertEqual([item.title for item in results], ["100% complete"])
+
+    def test_search_rejects_invalid_pagination(self):
+        with self.assertRaises(ValueError):
+            self.service.search("account-a", limit=0)
+        with self.assertRaises(ValueError):
+            self.service.search("account-a", offset=-1)
+
     def test_unknown_account_cannot_read_shared_payload(self):
         metadata = self.service.publish("account-b", "session-3", "Private ref", b"x")
         with self.assertRaises(KeyError):
