@@ -48,11 +48,39 @@ pub fn create_session_snapshot(
     variant: WbVariant,
     destination: &Path,
 ) -> Result<SessionSnapshotManifest, String> {
+    create_session_snapshot_at(variant, None, destination)
+}
+
+/// Export from an explicitly selected WorkBuddy data root.
+///
+/// The selected directory must contain both workbuddy.db and projects/.
+/// The default variant path is not assumed when source_data_root is supplied.
+pub fn create_session_snapshot_at(
+    variant: WbVariant,
+    source_data_root: Option<&Path>,
+    destination: &Path,
+) -> Result<SessionSnapshotManifest, String> {
     if process::is_workbuddy_running(variant) {
         return Err("WorkBuddy 正在运行，已阻止会话快照；请退出后重试".to_string());
     }
 
-    let paths = SessionPaths::for_variant(variant);
+    let mut paths = SessionPaths::for_variant(variant);
+    let custom_data_root = if let Some(root) = source_data_root {
+        if !root.is_absolute() {
+            return Err("WorkBuddy 数据目录必须使用绝对路径".to_string());
+        }
+        let canonical_root = fs::canonicalize(root)
+            .map_err(|e| format!("WorkBuddy 数据目录无法访问：{e}"))?;
+        let metadata = fs::symlink_metadata(&canonical_root)
+            .map_err(|e| format!("WorkBuddy 数据目录无法读取：{e}"))?;
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            return Err("WorkBuddy 数据目录必须是普通目录，不能是符号链接".to_string());
+        }
+        paths.data_root = canonical_root;
+        true
+    } else {
+        false
+    };
     let _operation_lock = session_link::try_acquire_variant_ops_lock(&paths, variant)?;
 
     if process::is_workbuddy_running(variant) {
@@ -130,7 +158,7 @@ fn build_snapshot(
         snapshot_id: Uuid::new_v4().to_string(),
         source_product: "WorkBuddy Shift".to_string(),
         source_variant: format!("{variant:?}"),
-        source_uid: super::current_user_uid(variant),
+        source_uid: if custom_data_root { None } else { super::current_user_uid(variant) },
         created_at: crate::modules::config::now_ms(),
         database,
         session_bodies,
