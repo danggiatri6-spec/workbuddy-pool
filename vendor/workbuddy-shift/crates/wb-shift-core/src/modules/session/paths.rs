@@ -46,9 +46,21 @@ pub struct SessionPaths {
 
 impl SessionPaths {
     pub fn for_variant(variant: WbVariant) -> Self {
+        // The user-selected per-variant root is the single source for all session operations
+        // (listing, copy, sync and snapshot), not merely an export-time override.
+        let data_root = match crate::modules::config::load_workbuddy_data_roots() {
+            Ok(roots) => roots
+                .get(variant)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| variant.data_root()),
+            Err(error) => {
+                eprintln!("[session] failed to load custom WorkBuddy data roots: {error}");
+                variant.data_root()
+            }
+        };
         Self {
             store_root: store_dir(),
-            data_root: variant.data_root(),
+            data_root,
             auth_file: variant.auth_file_path(),
             link_namespace: LinkNamespace::WorkBuddy,
         }
