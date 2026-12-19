@@ -54,8 +54,12 @@ impl SessionPaths {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| variant.data_root()),
             Err(error) => {
+                // Never silently fall back to the default account root when a saved
+                // custom-root preference cannot be read. That could expose or mutate
+                // the wrong WorkBuddy installation. Use a deliberately unavailable
+                // sentinel path so normal operations fail closed until settings are fixed.
                 eprintln!("[session] failed to load custom WorkBuddy data roots: {error}");
-                variant.data_root()
+                store_dir().join("invalid-workbuddy-data-root-config").join(variant.as_str())
             }
         };
         Self {
