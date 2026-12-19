@@ -119,16 +119,16 @@ class SharedQuarkRegistry:
                 ON CONFLICT(singleton_id) DO UPDATE SET
                     display_hint = excluded.display_hint
             """, (account_key, display_hint))
-            rows = conn.execute(
-                "SELECT workbuddy_account_id FROM workbuddy_account_bindings"
-            ).fetchall()
+            rows = conn.execute("""
+                SELECT workbuddy_account_id FROM workbuddy_account_bindings
+                WHERE state = 'awaiting_quark_auth'
+            """).fetchall()
             for row in rows:
                 self._enqueue_if_idle(conn, row["workbuddy_account_id"])
                 conn.execute("""
                     UPDATE workbuddy_account_bindings SET state = 'queued',
                         updated_at = CURRENT_TIMESTAMP
                     WHERE workbuddy_account_id = ?
-                      AND state IN ('awaiting_quark_auth', 'failed')
                 """, (row["workbuddy_account_id"],))
 
     def register_workbuddy_account(self, workbuddy_account_id: str,
@@ -153,7 +153,17 @@ class SharedQuarkRegistry:
                     updated_at = CURRENT_TIMESTAMP
             """, (account_id, cloud_profile_id, self._remote_prefix(account_id), state))
             if connected:
-                self._enqueue_if_idle(conn, account_id)
+                binding = conn.execute("""
+                SELECT 1 FROM workbuddy_account_bindings
+                WHERE workbuddy_account_id = ?
+            """, (account_id,)).fetchone()
+            if not binding:
+                raise KeyError(f"Unknown WorkBuddy account: {account_id}")
+            self._enqueue_if_idle(conn, account_id)
+            conn.execute("""
+                UPDATE workbuddy_account_bindings SET state = 'queued',
+                    updated_at = CURRENT_TIMESTAMP WHERE workbuddy_account_id = ?
+            """, (account_id,))
             row = conn.execute("""
                 SELECT workbuddy_account_id, cloud_profile_id, remote_prefix, state
                 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?
