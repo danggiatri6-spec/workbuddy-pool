@@ -14,7 +14,7 @@ until an explicit unlink/rebind flow is designed.
 Each WorkBuddy account receives a randomly generated opaque remote prefix that
 is persisted in the registry and reused on later registrations:
 
-`BuddyPool/accounts/<opaque-account-hash>/`
+`BuddyPool/accounts/<random-opaque-namespace>/`
 
 The original WorkBuddy account identifier is not embedded or hashed into the remote path.
 Every account also retains its own cloud-computer profile mapping.
