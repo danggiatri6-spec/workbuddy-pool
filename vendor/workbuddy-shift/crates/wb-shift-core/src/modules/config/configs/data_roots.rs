@@ -188,13 +188,21 @@ fn collect_jsonl_ids(directory: &Path, depth: usize) -> Result<HashSet<String>, 
             let mut records = 0usize;
             for (index, line) in reader.lines().enumerate() {
                 let line = line.map_err(|e| {
-                    format!("读取会话正文失败：{} 第 {} 行：{e}", path.display(), index + 1)
+                    format!(
+                        "读取会话正文失败：{} 第 {} 行：{e}",
+                        path.display(),
+                        index + 1
+                    )
                 })?;
                 if line.trim().is_empty() {
                     continue;
                 }
                 let value: serde_json::Value = serde_json::from_str(&line).map_err(|e| {
-                    format!("会话正文 JSON 格式错误：{} 第 {} 行：{e}", path.display(), index + 1)
+                    format!(
+                        "会话正文 JSON 格式错误：{} 第 {} 行：{e}",
+                        path.display(),
+                        index + 1
+                    )
                 })?;
                 let session_id = value.get("sessionId").and_then(serde_json::Value::as_str);
                 if session_id != Some(stem) {
