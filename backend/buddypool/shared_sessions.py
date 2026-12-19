@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from .quark_registry import SharedQuarkRegistry, SharedSessionRecord
+from .quark_registry import SharedQuarkRegistry, SharedSessionRecord, SharedSessionRevision
 
 
 class EncryptedSessionPayloadStore(Protocol):
@@ -74,6 +74,25 @@ class SharedSessionService:
         payload = self.payload_store.get_decrypted_payload(metadata.content_ref)
         if not isinstance(payload, bytes):
             raise TypeError("payload store must return bytes")
+        return SharedSession(metadata=metadata, payload=payload)
+
+    def read_revision(
+        self, requesting_account_id: str, revision_id: int
+    ) -> SharedSession:
+        revision: SharedSessionRevision = self.registry.get_accessible_session_revision(
+            requesting_account_id, revision_id
+        )
+        payload = self.payload_store.get_decrypted_payload(revision.content_ref)
+        if not isinstance(payload, bytes):
+            raise TypeError("payload store must return bytes")
+        metadata = SharedSessionRecord(
+            record_id=revision.record_id,
+            owner_account_id="",
+            source_session_id="",
+            title=revision.title,
+            content_ref=revision.content_ref,
+            updated_at=revision.updated_at,
+        )
         return SharedSession(metadata=metadata, payload=payload)
 
     def search(
