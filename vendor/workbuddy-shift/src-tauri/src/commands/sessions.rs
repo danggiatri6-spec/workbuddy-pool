@@ -290,3 +290,23 @@ pub async fn session_discard_write(operation_id: String) -> Result<Value, String
     .await
     .map_err(|e| e.to_string())?
 }
+
+
+/// Export a verified WorkBuddy session snapshot package to a user-selected directory.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn create_session_snapshot(
+    destination: String,
+    variant: Option<String>,
+) -> Result<Value, String> {
+    if destination.trim().is_empty() {
+        return Err("缺少 destination".to_string());
+    }
+    let destination = std::path::PathBuf::from(destination);
+    let variant = WbVariant::parse(variant.as_deref());
+    tauri::async_runtime::spawn_blocking(move || {
+        let manifest = session::create_session_snapshot(variant, &destination)?;
+        serde_json::to_value(manifest).map_err(|e| format!("快照结果序列化失败：{e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
