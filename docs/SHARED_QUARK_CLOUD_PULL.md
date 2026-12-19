@@ -45,14 +45,26 @@ its independent binding and pull job.
   available. Skipping verification or applying is rejected.
 - Failed jobs are retained for diagnostics; retries must be explicit.
 
+## Pull worker pipeline
+
+`buddypool.cloud_pull_worker.CloudPullWorker` now consumes queued jobs through
+injected adapters. It atomically claims one job, asks the Quark provider adapter
+to download that WorkBuddy account's remote prefix, verifies and stages the
+manifest/chunks, then passes the staged directory to the cloud-profile restorer.
+A corrupt or cross-account snapshot is rejected before the restorer is called.
+The worker requires an explicit cloud profile ID mapping for each WorkBuddy
+account; it will fail closed rather than guess a target.
+
+The worker and fake-adapter tests exercise the pipeline, but there is not yet a
+production Quark provider adapter or a WorkBuddy cloud-computer restorer.
+
 ## Integration boundary
 
-This is a local coordination primitive, not a Quark API client. A future adapter
-must use an officially supported authorization and download capability. It must
-fetch only the manifest and data belonging to the mapped account, verify hashes,
-stage restore data, back up the destination, and only then apply it to the
-mapped WorkBuddy cloud-computer profile. Do not use reverse-engineered private
-endpoints or copy credentials into backup payloads.
+The provider adapter must use an officially supported Quark authorization and
+download capability. It must fetch only the manifest and data belonging to the
+mapped account, verify hashes, stage restore data, back up the destination, and
+only then apply it to the mapped WorkBuddy cloud-computer profile. Do not use
+reverse-engineered private endpoints or copy credentials into backup payloads.
 
 The WorkBuddy cloud-computer runtime must be able to run an authorized BuddyPool
 pull agent or expose a supported persistent file/API integration. Until that is
