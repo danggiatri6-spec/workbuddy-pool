@@ -11,12 +11,12 @@ is recorded once in the registry; credentials, cookies, access tokens and refres
 tokens are never stored in this database. A different Quark identity is rejected
 until an explicit unlink/rebind flow is designed.
 
-Each WorkBuddy account receives a stable opaque remote prefix derived from its
-account identifier:
+Each WorkBuddy account receives a randomly generated opaque remote prefix that
+is persisted in the registry and reused on later registrations:
 
 `BuddyPool/accounts/<opaque-account-hash>/`
 
-The original WorkBuddy account identifier is not embedded in the remote path.
+The original WorkBuddy account identifier is not embedded or hashed into the remote path.
 Every account also retains its own cloud-computer profile mapping.
 
 ## Automatic pull scheduling
