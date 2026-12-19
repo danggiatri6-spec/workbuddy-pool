@@ -19,7 +19,20 @@ is persisted in the registry and reused on later registrations:
 The original WorkBuddy account identifier is not embedded or hashed into the remote path.
 Every account also retains its own cloud-computer profile mapping.
 
-## Automatic pull scheduling
+## Automatic account discovery and pull scheduling
+
+Run the account watcher alongside the WorkBuddy Shift data directory:
+
+```bash
+PYTHONPATH=backend python -m buddypool.account_watch \\
+  --accounts-file "/path/to/WorkBuddy/accounts.json" \\
+  --registry "/path/to/buddypool/registry.sqlite3"
+```
+
+The watcher fully re-reads the small account index every five seconds by default
+and reconciles it idempotently. It deliberately does not rely on file mtime/size
+as a correctness boundary. When a new account ID appears, the registry creates
+its independent binding and pull job.
 
 - If a WorkBuddy account is registered before Quark authorization, it enters
   `awaiting_quark_auth`.
