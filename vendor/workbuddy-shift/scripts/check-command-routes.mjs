@@ -118,6 +118,11 @@ const DESKTOP_ONLY = new Set([
   "export_diagnostics",
   // xlsx 二进制保存：桌面弹保存框后写入；WebUI 用浏览器 Blob 下载，不映射路由。
   "save_bytes_file",
+  // WorkBuddy data-root picker is desktop-only; WebUI has no native folder chooser.
+  "get_workbuddy_data_roots",
+  "validate_workbuddy_data_root",
+  "save_workbuddy_data_root",
+  "reset_workbuddy_data_root",
 ]);
 const mapped = new Set(routes.map((r) => r.command));
 for (const name of registeredSet) {
