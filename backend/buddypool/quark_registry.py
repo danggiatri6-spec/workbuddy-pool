@@ -37,6 +37,16 @@ class SharedSessionRecord:
 
 
 @dataclass(frozen=True)
+class SharedSessionRevision:
+    revision_id: int
+    record_id: str
+    title: str
+    content_ref: str
+    updated_at: str
+    archived_at: str
+
+
+@dataclass(frozen=True)
 class PullJob:
     job_id: int
     workbuddy_account_id: str
@@ -107,6 +117,17 @@ class SharedQuarkRegistry:
                 );
                 CREATE INDEX IF NOT EXISTS idx_shared_session_owner
                     ON shared_session_index(owner_account_id, updated_at);
+                CREATE TABLE IF NOT EXISTS shared_session_revisions (
+                    revision_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    record_id TEXT NOT NULL
+                        REFERENCES shared_session_index(record_id),
+                    title TEXT NOT NULL,
+                    content_ref TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_shared_session_revisions_record
+                    ON shared_session_revisions(record_id, revision_id DESC);
             """)
 
     @staticmethod
@@ -288,15 +309,29 @@ class SharedQuarkRegistry:
                 (owner,),
             ).fetchone():
                 raise KeyError(f"Unknown WorkBuddy account: {owner}")
-            conn.execute("""
-                INSERT INTO shared_session_index
-                    (record_id, owner_account_id, source_session_id, title, content_ref)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(owner_account_id, source_session_id) DO UPDATE SET
-                    title = excluded.title,
-                    content_ref = excluded.content_ref,
-                    updated_at = CURRENT_TIMESTAMP
-            """, (record_id, owner, source_id, title, content_ref))
+            previous = conn.execute("""
+                SELECT record_id, title, content_ref, updated_at
+                FROM shared_session_index
+                WHERE owner_account_id = ? AND source_session_id = ?
+            """, (owner, source_id)).fetchone()
+            if previous is None:
+                conn.execute("""
+                    INSERT INTO shared_session_index
+                        (record_id, owner_account_id, source_session_id, title, content_ref)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (record_id, owner, source_id, title, content_ref))
+            elif previous["title"] != title or previous["content_ref"] != content_ref:
+                conn.execute("""
+                    INSERT INTO shared_session_revisions
+                        (record_id, title, content_ref, updated_at)
+                    VALUES (?, ?, ?, ?)
+                """, (previous["record_id"], previous["title"],
+                      previous["content_ref"], previous["updated_at"]))
+                conn.execute("""
+                    UPDATE shared_session_index SET title = ?, content_ref = ?,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE record_id = ?
+                """, (title, content_ref, previous["record_id"]))
             row = conn.execute("""
                 SELECT record_id, owner_account_id, source_session_id, title,
                        content_ref, updated_at
@@ -349,6 +384,32 @@ class SharedQuarkRegistry:
         return [SharedSessionRecord(
             row["record_id"], row["owner_account_id"], row["source_session_id"],
             row["title"], row["content_ref"], row["updated_at"],
+        ) for row in rows]
+
+    def list_accessible_session_revisions(
+        self, requesting_account_id: str, record_id: str,
+    ) -> list[SharedSessionRevision]:
+        """Return prior immutable session references while retaining source ownership."""
+        requester = self._require_id(requesting_account_id, "requesting_account_id")
+        identifier = self._require_id(record_id, "record_id")
+        with self._connect() as conn:
+            if not conn.execute(
+                "SELECT 1 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?",
+                (requester,),
+            ).fetchone():
+                raise KeyError(f"Unknown WorkBuddy account: {requester}")
+            if not conn.execute(
+                "SELECT 1 FROM shared_session_index WHERE record_id = ?", (identifier,)
+            ).fetchone():
+                raise KeyError(f"Unknown shared session: {identifier}")
+            rows = conn.execute("""
+                SELECT revision_id, record_id, title, content_ref, updated_at, archived_at
+                FROM shared_session_revisions
+                WHERE record_id = ? ORDER BY revision_id DESC
+            """, (identifier,)).fetchall()
+        return [SharedSessionRevision(
+            row["revision_id"], row["record_id"], row["title"],
+            row["content_ref"], row["updated_at"], row["archived_at"],
         ) for row in rows]
 
     def get_accessible_session(
