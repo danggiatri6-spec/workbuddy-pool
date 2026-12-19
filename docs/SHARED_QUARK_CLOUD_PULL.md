@@ -24,10 +24,13 @@ Every account also retains its own cloud-computer profile mapping.
 Run the account watcher alongside the WorkBuddy Shift data directory:
 
 ```bash
-PYTHONPATH=backend python -m buddypool.account_watch \\
-  --accounts-file "/path/to/WorkBuddy/accounts.json" \\
-  --registry "/path/to/buddypool/registry.sqlite3"
+PYTHONPATH=backend python -m buddypool.account_watch
 ```
+
+By default it follows Shift's `WB_SHIFT_HOME` override and watches
+`<home>/.workbuddy-shift/accounts.json`; the registry is stored separately at
+`<home>/.buddypool/registry.sqlite3`. Both paths can be overridden with
+`--accounts-file` and `--registry`.
 
 The watcher fully re-reads the small account index every five seconds by default
 and reconciles it idempotently. It deliberately does not rely on file mtime/size
