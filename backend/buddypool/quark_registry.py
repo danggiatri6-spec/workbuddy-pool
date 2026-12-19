@@ -40,6 +40,8 @@ class SharedSessionRecord:
 class SharedSessionRevision:
     revision_id: int
     record_id: str
+    owner_account_id: str
+    source_session_id: str
     title: str
     content_ref: str
     updated_at: str
@@ -403,13 +405,16 @@ class SharedQuarkRegistry:
             ).fetchone():
                 raise KeyError(f"Unknown shared session: {identifier}")
             rows = conn.execute("""
-                SELECT revision_id, record_id, title, content_ref, updated_at, archived_at
-                FROM shared_session_revisions
-                WHERE record_id = ? ORDER BY revision_id DESC
+                SELECT r.revision_id, r.record_id, s.owner_account_id,
+                       s.source_session_id, r.title, r.content_ref, r.updated_at, r.archived_at
+                FROM shared_session_revisions r
+                JOIN shared_session_index s ON s.record_id = r.record_id
+                WHERE r.record_id = ? ORDER BY r.revision_id DESC
             """, (identifier,)).fetchall()
         return [SharedSessionRevision(
-            row["revision_id"], row["record_id"], row["title"],
-            row["content_ref"], row["updated_at"], row["archived_at"],
+            row["revision_id"], row["record_id"], row["owner_account_id"],
+            row["source_session_id"], row["title"], row["content_ref"],
+            row["updated_at"], row["archived_at"],
         ) for row in rows]
 
     def get_accessible_session_revision(
@@ -426,8 +431,11 @@ class SharedQuarkRegistry:
             ).fetchone():
                 raise KeyError(f"Unknown WorkBuddy account: {requester}")
             row = conn.execute("""
-                SELECT revision_id, record_id, title, content_ref, updated_at, archived_at
-                FROM shared_session_revisions WHERE revision_id = ?
+                SELECT r.revision_id, r.record_id, s.owner_account_id,
+                       s.source_session_id, r.title, r.content_ref, r.updated_at, r.archived_at
+                FROM shared_session_revisions r
+                JOIN shared_session_index s ON s.record_id = r.record_id
+                WHERE r.revision_id = ?
             """, (revision_id,)).fetchone()
         if not row:
             raise KeyError(f"Unknown shared session revision: {revision_id}")
