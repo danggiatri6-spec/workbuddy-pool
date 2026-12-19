@@ -67,3 +67,5 @@ The local registry now supports cross-account account-binding discovery and a sh
 
 
 The backend now also exposes `SharedSessionService`: it coordinates publishing a session through an injected encrypted-payload-store adapter, shared-pool metadata indexing, cross-account payload retrieval, and paginated title search. The included fake adapter is test-only. No production cipher, durable encrypted blob implementation, Quark upload/download adapter, or WorkBuddy desktop UI wiring is claimed by this interface.
+
+Session index updates now archive the previous title and opaque payload reference before advancing the current pointer. Registered accounts can list and retrieve those historical revisions as well, so a later session update does not silently erase the previous restore point.
