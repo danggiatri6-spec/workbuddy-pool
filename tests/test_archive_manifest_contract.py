@@ -1,6 +1,5 @@
 import copy
 import json
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -8,14 +7,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from validate_archive_manifest import validate_manifest
+from validate_archive_manifest import load_json_strict, validate_manifest
 
 
 class ArchiveManifestContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.schema = json.loads((ROOT / "schemas/archive-manifest-v1.schema.json").read_text())
-        cls.valid = json.loads((ROOT / "tests/fixtures/archive-manifest-v1.valid.json").read_text())
+        cls.schema = json.loads((ROOT / "schemas/archive-manifest-v1.schema.json").read_text(encoding="utf-8"))
+        cls.valid = json.loads((ROOT / "tests/fixtures/archive-manifest-v1.valid.json").read_text(encoding="utf-8"))
 
     def errors_for(self, mutate):
         manifest = copy.deepcopy(self.valid)
@@ -34,6 +33,27 @@ class ArchiveManifestContractTests(unittest.TestCase):
             with self.subTest(path=path):
                 errors = self.errors_for(lambda value: value["entries"][0].update(path=path))
                 self.assertTrue(errors)
+
+    def test_rejects_nonportable_windows_names(self):
+        for path in ("payload/file:stream", "payload/trailing-dot.", "payload/trailing-space "):
+            with self.subTest(path=path):
+                errors = self.errors_for(lambda value: value["entries"][0].update(path=path))
+                self.assertTrue(any("not portable" in error for error in errors))
+
+    def test_rejects_control_characters(self):
+        errors = self.errors_for(lambda value: value["entries"][0].update(path="payload/bad\x00name"))
+        self.assertTrue(any("control character" in error for error in errors))
+
+    def test_rejects_non_nfc_unicode_paths(self):
+        errors = self.errors_for(lambda value: value["entries"][0].update(path="payload/cafe\u0301.txt"))
+        self.assertTrue(any("Unicode NFC" in error for error in errors))
+
+    def test_rejects_duplicate_json_object_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            path.write_text('{"format":"first","format":"second"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate JSON object key"):
+                load_json_strict(path)
 
     def test_rejects_duplicate_paths(self):
         def mutate(value):
