@@ -72,7 +72,7 @@ pub use copy::{
 };
 pub(crate) use exec::snapshot_workbuddy_db;
 pub use paths::{workbuddy_db_path, LinkNamespace, SessionPaths};
-pub use snapshot::{create_session_snapshot, SessionSnapshotManifest, SnapshotFile};
+pub use snapshot::{create_session_snapshot, create_session_snapshot_at, SessionSnapshotManifest, SnapshotFile};
 use query::*;
 pub use query::{
     current_user_uid, list_sessions_for_account, list_sessions_for_user, session_copy_supported_at,
