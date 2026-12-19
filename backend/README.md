@@ -78,3 +78,8 @@ idempotently registers newly discovered accounts. It does not persist UIDs,
 tokens, or other account profile fields. The agent should call it at startup
 and periodically (or after a supported account-change notification) so newly
 added WorkBuddy accounts are queued without another Quark login.
+
+
+## Automatic account discovery
+
+Run `PYTHONPATH=backend python -m buddypool.account_watch --accounts-file <Shift-accounts.json> --registry <BuddyPool-registry.sqlite3>` as a background process beside the Shift data directory. It re-reads and reconciles the account index every five seconds by default. A newly discovered account is bound to the one shared Quark identity and gets a queued cloud-pull job. The watcher does not perform the Quark download or cloud-computer restore itself.
