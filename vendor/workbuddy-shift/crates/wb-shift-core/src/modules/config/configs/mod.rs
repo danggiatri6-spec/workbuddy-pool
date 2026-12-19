@@ -47,6 +47,7 @@ mod bundle;
 mod checkin;
 mod client_paths;
 mod credential;
+mod data_roots;
 mod desktop;
 mod token_history;
 mod travel;
@@ -73,6 +74,10 @@ pub use automation::{
     load_rotate_logs, save_auto_rotate_config, save_rate_limit_config_at, save_rotate_logs,
     set_rate_limit_hook_opt_out_at, try_consume_rotate_notify, ROTATE_LOG_MAX_RECORDS,
     ROTATE_NOTIFY_DAILY_LIMIT,
+};
+pub use data_roots::{
+    clear_workbuddy_data_root, discover_workbuddy_data_roots, load_workbuddy_data_roots,
+    save_workbuddy_data_root, validate_workbuddy_data_root, WorkBuddyDataRoots,
 };
 pub use credential::{
     decrypt_read_enabled, decrypt_write_enabled, default_credential_config, load_credential_config,
