@@ -15,6 +15,7 @@ export * from "./automation";
 export * from "./workbuddy-projects";
 export * from "./clients";
 export * from "./client-paths";
+export * from "./workbuddy-data-roots";
 export * from "./daily-activity";
 export * from "./sessions";
 export * from "./stats";
