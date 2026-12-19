@@ -64,3 +64,6 @@ Cross-account read is intentional product behavior. Cross-account mutation, dele
 ## Shared-pool implementation status
 
 The local registry now supports cross-account account-binding discovery and a shared session index with source ownership plus opaque content references. Unit tests cover cross-account discovery, reading, owner filtering and idempotent re-indexing. This is not yet an end-to-end shared conversation store: production encrypted blob storage/retrieval, message-level search, and the desktop UI integration remain to be built and verified.
+
+
+The backend now also exposes `SharedSessionService`: it coordinates publishing a session through an injected encrypted-payload-store adapter, shared-pool metadata indexing, cross-account payload retrieval, and paginated title search. The included fake adapter is test-only. No production cipher, durable encrypted blob implementation, Quark upload/download adapter, or WorkBuddy desktop UI wiring is claimed by this interface.
