@@ -88,8 +88,8 @@ class SharedQuarkRegistry:
             """)
 
     @staticmethod
-    def _remote_prefix(account_id: str) -> str:
-        # Random persisted namespace: do not expose or hash guessable account IDs.
+    def _remote_prefix() -> str:
+        # Persist a random namespace instead of exposing or hashing guessable IDs.
         return f"BuddyPool/accounts/{uuid.uuid4().hex}/"
 
     @staticmethod
@@ -119,21 +119,22 @@ class SharedQuarkRegistry:
                 ON CONFLICT(singleton_id) DO UPDATE SET
                     display_hint = excluded.display_hint
             """, (account_key, display_hint))
-            rows = conn.execute("""
+            waiting = conn.execute("""
                 SELECT workbuddy_account_id FROM workbuddy_account_bindings
                 WHERE state = 'awaiting_quark_auth'
             """).fetchall()
-            for row in rows:
-                self._enqueue_if_idle(conn, row["workbuddy_account_id"])
+            for row in waiting:
+                account_id = row["workbuddy_account_id"]
+                self._enqueue_if_idle(conn, account_id)
                 conn.execute("""
                     UPDATE workbuddy_account_bindings SET state = 'queued',
                         updated_at = CURRENT_TIMESTAMP
                     WHERE workbuddy_account_id = ?
-                """, (row["workbuddy_account_id"],))
+                """, (account_id,))
 
     def register_workbuddy_account(self, workbuddy_account_id: str,
                                    cloud_profile_id: Optional[str] = None) -> AccountBinding:
-        """Register an account and queue its restore if shared Quark is connected."""
+        """Register an account and queue its restore only when it is newly added."""
         account_id = self._require_id(workbuddy_account_id, "workbuddy_account_id")
         if cloud_profile_id is not None:
             cloud_profile_id = self._require_id(cloud_profile_id, "cloud_profile_id")
@@ -146,7 +147,7 @@ class SharedQuarkRegistry:
                 SELECT state FROM workbuddy_account_bindings
                 WHERE workbuddy_account_id = ?
             """, (account_id,)).fetchone()
-            state = "queued" if connected else "awaiting_quark_auth"
+            initial_state = "queued" if connected else "awaiting_quark_auth"
             conn.execute("""
                 INSERT INTO workbuddy_account_bindings
                     (workbuddy_account_id, cloud_profile_id, remote_prefix, state)
@@ -155,26 +156,22 @@ class SharedQuarkRegistry:
                     cloud_profile_id = COALESCE(excluded.cloud_profile_id,
                                                 workbuddy_account_bindings.cloud_profile_id),
                     updated_at = CURRENT_TIMESTAMP
-            """, (account_id, cloud_profile_id, self._remote_prefix(account_id), state))
-            if connected:
-                binding = conn.execute("""
-                SELECT 1 FROM workbuddy_account_bindings
-                WHERE workbuddy_account_id = ?
-            """, (account_id,)).fetchone()
-            if not binding:
-                raise KeyError(f"Unknown WorkBuddy account: {account_id}")
-            self._enqueue_if_idle(conn, account_id)
-            conn.execute("""
-                UPDATE workbuddy_account_bindings SET state = 'queued',
-                    updated_at = CURRENT_TIMESTAMP WHERE workbuddy_account_id = ?
-            """, (account_id,))
+            """, (account_id, cloud_profile_id, self._remote_prefix(), initial_state))
+            if connected and (previous is None or previous["state"] == "awaiting_quark_auth"):
+                self._enqueue_if_idle(conn, account_id)
+                conn.execute("""
+                    UPDATE workbuddy_account_bindings SET state = 'queued',
+                        updated_at = CURRENT_TIMESTAMP WHERE workbuddy_account_id = ?
+                """, (account_id,))
             row = conn.execute("""
                 SELECT workbuddy_account_id, cloud_profile_id, remote_prefix, state
                 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?
             """, (account_id,)).fetchone()
-            return AccountBinding(row["workbuddy_account_id"], row["cloud_profile_id"],
-                                  connected["account_key"] if connected else None,
-                                  row["remote_prefix"], row["state"])
+            return AccountBinding(
+                row["workbuddy_account_id"], row["cloud_profile_id"],
+                connected["account_key"] if connected else None,
+                row["remote_prefix"], row["state"],
+            )
 
     def _enqueue_if_idle(self, conn: sqlite3.Connection, account_id: str) -> None:
         active = conn.execute("""
@@ -198,30 +195,28 @@ class SharedQuarkRegistry:
                 SELECT workbuddy_account_id, cloud_profile_id, remote_prefix, state
                 FROM workbuddy_account_bindings ORDER BY created_at, workbuddy_account_id
             """).fetchall()
-        return [AccountBinding(r["workbuddy_account_id"], r["cloud_profile_id"],
-                               quark["account_key"] if quark else None,
-                               r["remote_prefix"], r["state"]) for r in rows]
+        return [AccountBinding(
+            r["workbuddy_account_id"], r["cloud_profile_id"],
+            quark["account_key"] if quark else None, r["remote_prefix"], r["state"]
+        ) for r in rows]
 
     def list_jobs(self, status: Optional[str] = None) -> list[PullJob]:
         with self._connect() as conn:
+            query = """
+                SELECT j.job_id, j.workbuddy_account_id, b.remote_prefix,
+                       b.cloud_profile_id, j.status
+                FROM cloud_pull_jobs j JOIN workbuddy_account_bindings b
+                  USING (workbuddy_account_id)
+            """
             if status:
-                rows = conn.execute("""
-                    SELECT j.job_id, j.workbuddy_account_id, b.remote_prefix,
-                           b.cloud_profile_id, j.status
-                    FROM cloud_pull_jobs j JOIN workbuddy_account_bindings b
-                      USING (workbuddy_account_id)
-                    WHERE j.status = ? ORDER BY j.job_id
-                """, (status,)).fetchall()
+                rows = conn.execute(query + " WHERE j.status = ? ORDER BY j.job_id",
+                                    (status,)).fetchall()
             else:
-                rows = conn.execute("""
-                    SELECT j.job_id, j.workbuddy_account_id, b.remote_prefix,
-                           b.cloud_profile_id, j.status
-                    FROM cloud_pull_jobs j JOIN workbuddy_account_bindings b
-                      USING (workbuddy_account_id)
-                    ORDER BY j.job_id
-                """).fetchall()
-        return [PullJob(r["job_id"], r["workbuddy_account_id"], r["remote_prefix"],
-                        r["cloud_profile_id"], r["status"]) for r in rows]
+                rows = conn.execute(query + " ORDER BY j.job_id").fetchall()
+        return [PullJob(
+            r["job_id"], r["workbuddy_account_id"], r["remote_prefix"],
+            r["cloud_profile_id"], r["status"]
+        ) for r in rows]
 
     def transition_job(self, job_id: int, next_status: str,
                        error_code: Optional[str] = None) -> None:
@@ -247,9 +242,6 @@ class SharedQuarkRegistry:
                 UPDATE workbuddy_account_bindings SET state = ?,
                     updated_at = CURRENT_TIMESTAMP WHERE workbuddy_account_id = ?
             """, (binding_state, row["workbuddy_account_id"]))
-            if next_status == "failed":
-                # Retain the failed job for diagnostics; an explicit retry creates a new job.
-                return
 
     def retry_failed(self, workbuddy_account_id: str) -> Optional[PullJob]:
         account_id = self._require_id(workbuddy_account_id, "workbuddy_account_id")
@@ -260,7 +252,17 @@ class SharedQuarkRegistry:
             ).fetchone()
             if not connected:
                 return None
+            exists = conn.execute("""
+                SELECT 1 FROM workbuddy_account_bindings
+                WHERE workbuddy_account_id = ?
+            """, (account_id,)).fetchone()
+            if not exists:
+                raise KeyError(f"Unknown WorkBuddy account: {account_id}")
             self._enqueue_if_idle(conn, account_id)
+            conn.execute("""
+                UPDATE workbuddy_account_bindings SET state = 'queued',
+                    updated_at = CURRENT_TIMESTAMP WHERE workbuddy_account_id = ?
+            """, (account_id,))
             row = conn.execute("""
                 SELECT j.job_id, j.workbuddy_account_id, b.remote_prefix,
                        b.cloud_profile_id, j.status
