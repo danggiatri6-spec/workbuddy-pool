@@ -517,8 +517,12 @@ mod tests {
             size: 0,
             sha256: String::new(),
         };
-        let error = verify_session_body_coverage(&database, &root.join("projects"), &[present.clone()])
-            .unwrap_err();
+        let error = verify_session_body_coverage(
+            &database,
+            &root.join("projects"),
+            &[present.clone()],
+        )
+        .unwrap_err();
         assert!(error.contains("缺少对应 JSONL 正文"));
 
         fs::write(
@@ -534,15 +538,24 @@ mod tests {
                 sha256: String::new(),
             },
         ];
-        assert!(verify_session_body_coverage(&database, &root.join("projects"), &complete).is_ok());
+        assert!(verify_session_body_coverage(
+            &database,
+            &root.join("projects"),
+            &complete
+        )
+        .is_ok());
 
         fs::write(
             projects.join("missing.jsonl"),
             b"{\\"type\\":\\"assistant\\",\\"sessionId\\":\\"wrong-id\\"}\\n",
         )
         .unwrap();
-        let error = verify_session_body_coverage(&database, &root.join("projects"), &complete)
-            .unwrap_err();
+        let error = verify_session_body_coverage(
+            &database,
+            &root.join("projects"),
+            &complete,
+        )
+        .unwrap_err();
         assert!(error.contains("身份不匹配"));
         let _ = fs::remove_dir_all(root);
     }
