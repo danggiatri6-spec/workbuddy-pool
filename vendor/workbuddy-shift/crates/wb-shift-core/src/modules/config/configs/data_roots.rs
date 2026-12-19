@@ -6,6 +6,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 const FILE_NAME: &str = "workbuddy_data_roots.json";
@@ -174,10 +175,40 @@ fn collect_jsonl_ids(directory: &Path, depth: usize) -> Result<HashSet<String>, 
         if metadata.is_dir() {
             ids.extend(collect_jsonl_ids(&path, depth + 1)?);
         } else if metadata.is_file() && path.extension().is_some_and(|ext| ext == "jsonl") {
+            let stem = path
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .ok_or_else(|| format!("无法解析会话正文文件名：{}", path.display()))?;
             let file = fs::File::open(&path).map_err(|e| format!("会话正文不可读：{e}"))?;
-            drop(file);
-            if let Some(stem) = path.file_stem().and_then(|value| value.to_str()) {
-                ids.insert(stem.to_string());
+            let reader = BufReader::new(file);
+            let mut records = 0usize;
+            for (index, line) in reader.lines().enumerate() {
+                let line = line.map_err(|e| {
+                    format!("读取会话正文失败：{} 第 {} 行：{e}", path.display(), index + 1)
+                })?;
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let value: serde_json::Value = serde_json::from_str(&line).map_err(|e| {
+                    format!("会话正文 JSON 格式错误：{} 第 {} 行：{e}", path.display(), index + 1)
+                })?;
+                let session_id = value.get("sessionId").and_then(serde_json::Value::as_str);
+                if session_id != Some(stem) {
+                    return Err(format!(
+                        "会话正文身份不匹配：{} 第 {} 行，文件 ID 为 {}，正文 sessionId 为 {}",
+                        path.display(),
+                        index + 1,
+                        stem,
+                        session_id.unwrap_or("<missing>")
+                    ));
+                }
+                records += 1;
+            }
+            if records == 0 {
+                return Err(format!("会话正文为空：{}", path.display()));
+            }
+            if !ids.insert(stem.to_string()) {
+                return Err(format!("projects 中存在重复会话正文 ID：{stem}"));
             }
         }
     }
