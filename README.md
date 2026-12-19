@@ -4,13 +4,13 @@ BuddyPool is a WorkBuddy multi-account and session-continuity product built on t
 
 ## Implementation baseline
 
-- **Primary source:** [WorkBuddy Shift](https://github.com/magicapple123/workbuddy-shift), pinned for the initial integration audit at commit `8965f97f41f191f0d7a8f70388452fe789682ac9` (v0.10.8).
+- **Primary source:** [WorkBuddy Shift](https://github.com/magicapple123/workbuddy-shift), imported into `vendor/workbuddy-shift/` from pinned commit `8965f97f41f191f0d7a8f70388452fe789682ac9` (v0.10.8).
 - **Secondary reference:** [workbuddy-account-migrate](https://github.com/xiaoliuzhuan666/workbuddy-account-migrate), consulted only for migration, export/import, backup, integrity verification and rollback gaps not already handled by Shift.
 - **Historical reference:** [WorkBuddy Switch](https://github.com/changexbc/workbuddy-switch), used only to clarify inherited behavior where Shift's implementation is unclear.
 
-BuddyPool should adapt Shift's working Rust/Tauri architecture rather than create a parallel account/session engine. The existing Python utilities in this repository are diagnostic prototypes, not production parsers or the authoritative sync engine.
+BuddyPool adapts Shift's Rust/Tauri architecture rather than creating a parallel account/session engine. Existing Python utilities are diagnostic prototypes, not production parsers or the authoritative sync engine.
 
-See [the Shift integration gate](docs/SHIFT_INTEGRATION_GATE.md) for the pinned revision, architecture audit, licensing requirements, release blockers and validation status.
+See [the Shift integration gate](docs/SHIFT_INTEGRATION_GATE.md) and [the current integration audit](docs/BUDDYPOOL_INTEGRATION_AUDIT.md) for architecture, licensing, blockers and validation status.
 
 ## Product direction
 
@@ -24,7 +24,7 @@ See [the Shift integration gate](docs/SHIFT_INTEGRATION_GATE.md) for the pinned 
 8. Usage/credit statistics and quota/expiry reminders where reliable provider data is available.
 9. Backup, restore, dry-run, conflict handling and rollback for local data operations.
 
-See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md) for the cloud-computer architecture, [Official WorkBuddy Cloud Integration](docs/WORKBUDDY_OFFICIAL_CLOUD_INTEGRATION.md) for the verified WorkBuddy cloud-computer boundaries, and [Baidu + Quark Backup](docs/BAIDU_QUARK_BACKUP.md) for the two required user-owned backup destinations. Baidu Netdisk is planned through its official OAuth/API path (production access requires developer approval); Quark Drive currently uses its official Skill/manual workflow until a supported public upload API is verified. Neither is assumed to be bundled with WorkBuddy.
+See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md), [Official WorkBuddy Cloud Integration](docs/WORKBUDDY_OFFICIAL_CLOUD_INTEGRATION.md), and [Baidu + Quark Backup](docs/BAIDU_QUARK_BACKUP.md). Baidu Netdisk is planned through its official OAuth/API path (production access requires developer approval); Quark Drive currently uses its official Skill/manual workflow until a supported public upload API is verified.
 
 ## Safety and integration boundaries
 
@@ -47,4 +47,8 @@ See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md) for the cloud-computer ar
 
 ## Current status
 
-The `integration/shift-baseline` branch contains the pinned-source audit and cloud-computer sync requirements. No Shift source files or cloud-sync runtime have been imported/implemented yet, and no local build/test has been claimed. The next gate is a controlled full-source baseline import with license history preserved, followed by the cloud-computer compatibility spike and BuddyPool-specific identity changes.
+- **Source import:** complete on `integration/shift-baseline`, via Git subtree at `vendor/workbuddy-shift/`; pinned upstream split is `8965f97f41f191f0d7a8f70388452fe789682ac9`.
+- **Import workflow:** GitHub Actions run completed successfully; workspace manifest, six members, LICENSE, NOTICE and subtree metadata were verified.
+- **Build/test:** not yet run in BuddyPool. A successful import is not a successful build.
+- **Release safety:** upstream Tauri app identity and updater configuration still require isolation before any distributable build.
+- **Next:** run BuddyPool-owned CI on the imported baseline, then implement BuddyPool identity/update isolation and cloud sync integration.
