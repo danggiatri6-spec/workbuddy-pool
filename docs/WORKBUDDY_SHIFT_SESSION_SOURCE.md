@@ -78,3 +78,16 @@ All paths must be normalized relative paths. The importer must reject absolute p
 Implemented in BuddyPool backend: shared session metadata index, history revisions, cross-account read/search, and an injectable encrypted-payload-store interface.
 
 Still not implemented: a package decoder/restore path, complete database-to-body referential validation, attachment/auxiliary artifact capture, production authenticated encryption, durable blob storage, Quark transport, cloud-computer transfer, and the user-facing UI. The export command is wired into Tauri's invoke handler, but no UI currently calls it. CI must pass before this Rust implementation is considered validated.
+
+
+## Custom WorkBuddy data roots
+
+The session snapshot export now accepts an optional absolute `sourceDataRoot`
+through the Tauri `create_session_snapshot` command. When supplied, this directory
+is used instead of the selected variant's default `WbVariant::data_root()`.
+It must be a normal directory containing both `workbuddy.db` and `projects/`;
+the existing process gate, variant operation lock, SQLite online backup, streamed
+JSONL copy, and SHA-256 verification still apply. The custom path is not persisted
+as an account setting yet, and source UID is left unset because the default
+variant auth file cannot safely identify a custom data root. Automatic discovery
+of non-default roots and UI directory selection remain pending.
