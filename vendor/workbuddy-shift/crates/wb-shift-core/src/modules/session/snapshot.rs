@@ -64,8 +64,16 @@ pub fn create_session_snapshot_at(
         return Err("WorkBuddy 正在运行，已阻止会话快照；请退出后重试".to_string());
     }
 
+    let configured_root = if source_data_root.is_none() {
+        crate::modules::config::load_workbuddy_data_roots()?
+            .get(variant)
+            .map(std::path::PathBuf::from)
+    } else {
+        None
+    };
+    let selected_root = source_data_root.or(configured_root.as_deref());
     let mut paths = SessionPaths::for_variant(variant);
-    let custom_data_root = if let Some(root) = source_data_root {
+    let custom_data_root = if let Some(root) = selected_root {
         if !root.is_absolute() {
             return Err("WorkBuddy 数据目录必须使用绝对路径".to_string());
         }
