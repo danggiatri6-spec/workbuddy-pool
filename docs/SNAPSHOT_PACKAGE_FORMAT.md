@@ -14,8 +14,11 @@ snapshot/
 ```
 
 Manifest version 1 contains a snapshot ID, an opaque account namespace, and a
-list of relative destination paths with SHA-256 and byte size. The namespace must
-match the selected WorkBuddy account binding before restore can proceed.
+list of relative destination paths with SHA-256 and byte size. The namespace
+identifies the **source/owner account backup namespace**. It must match the
+selected source backup binding, not the currently active WorkBuddy login. Any
+registered account may read and inspect this package; destination restore access
+is a separate decision.
 
 ## Safety behavior
 
@@ -31,3 +34,8 @@ The next integration step is for an authorized Quark adapter to download the
 manifest and chunks into a temporary package directory, then invoke this verifier.
 A separate cloud-computer agent must back up and apply the verified staging
 directory only after confirming the target profile and WorkBuddy version.
+
+
+## Shared-pool semantics
+
+The account namespace is provenance and storage organization, not a confidentiality boundary between registered WorkBuddy accounts. Shared-pool discovery may expose packages from all registered owners. Every manifest must retain its source owner so the UI can show where a conversation originated. Do not silently rewrite the owner when a package is copied or restored. Cross-account copy/merge and destructive operations require a separately authorized destination and explicit dry-run/rollback.
