@@ -1,15 +1,17 @@
 # WorkBuddy Shift Integration Gate
 
-Status: **source audit complete enough to begin a controlled baseline import; build validation remains pending.**
+Status: **pinned source import complete; static integration audit in progress; BuddyPool build/test validation pending.**
 
-## Pinned upstream
+## Pinned upstream and import record
 
 - Repository: https://github.com/magicapple123/workbuddy-shift
 - Commit: `8965f97f41f191f0d7a8f70388452fe789682ac9`
 - Version: `0.10.8`
 - License: MIT
-- Workspace: Rust 2021, declared MSRV 1.95, pnpm 12.21.0, Node >=20.19
-- Branch for this work: `integration/shift-baseline`
+- Imported branch: `integration/shift-baseline`
+- Imported directory: `vendor/workbuddy-shift/`
+- Import commit: `24c1881205852e0b6b3412a027af5150668638f7`
+- Subtree split recorded in commit metadata: `8965f97f41f191f0d7a8f70388452fe789682ac9`
 
 The pin is deliberate. Do not silently follow upstream `main`; upgrades must be reviewed as explicit upstream revisions.
 
@@ -24,11 +26,11 @@ The Cargo workspace has six members:
 - `crates/companion-desktop`
 - `src-tauri`
 
-The root React/Vite app lives in `src/`; the companion UI is a separate pnpm workspace member in `companion-ui/`. The root scripts cover frontend build, desktop build, typecheck, lint and Vitest. The upstream CI workflow is `.github/workflows/test.yml` and runs Rust core/companion tests, frontend tests, contract checks, formatting and clippy across platform-specific jobs.
+The root React/Vite app lives in `src/`; the companion UI is a separate pnpm workspace member in `companion-ui/`. The upstream test workflow defines Rust core/companion tests, frontend tests, contract checks, formatting and Clippy jobs. These are test definitions, not evidence that BuddyPool has run them.
 
 The same core crates are used by desktop and server hosts. Any BuddyPool customization must preserve this shared-core boundary rather than introducing desktop-only assumptions into core logic.
 
-## Modules already reviewed
+## Modules and behaviors reviewed
 
 - Session linking: group membership, pair baselines, operation records, normalized JSONL digests, ordered-prefix fast-forward and conflict decisions.
 - Switch execution: lifecycle orchestration for account switching and session copy/sync.
@@ -45,27 +47,31 @@ The Shift README identifies the product as an independent derivative of workbudd
 
 ## Product identity and release blockers
 
-The upstream configuration is not safe to ship unchanged as BuddyPool:
+The imported configuration is not safe to ship unchanged as BuddyPool:
 
-1. `src-tauri/tauri.conf.json` still declares productName `WorkBuddy Shift`, identifier `app.workbuddyshift.desktop`, Shift release updater endpoints and Shift's updater public key.
-2. Root `package.json` names the package `workbuddy-shift-desktop`. Desktop build scripts read a key from `$HOME/.workbuddy-shift/workbuddy-shift-updater.key` and include a development signing password in the command. Do not reuse this release-signing path or password for BuddyPool.
-3. Before any release build, create BuddyPool-specific application identity, updater infrastructure and signing-key handling. Never commit private signing keys or passwords.
-4. Review all workflows and scripts for upstream release destinations, secrets, artifact names, package IDs, telemetry, and environment assumptions before enabling publishing.
+1. `src-tauri/tauri.conf.json` still declares productName `WorkBuddy Shift`, identifier `app.workbuddyshift.desktop`, Shift release updater endpoints and the upstream updater public key.
+2. Root `package.json` still identifies the package as `workbuddy-shift-desktop`. Its build scripts reference `$HOME/.workbuddy-shift/workbuddy-shift-updater.key` and embed a development signing password in the command.
+3. The Tauri app registers the upstream updater plugin and starts periodic update checks. Changing only the JSON endpoints is insufficient; updater behavior and frontend update UI must be reviewed together.
+4. The vendored `.github/workflows/build.yml` contains upstream npm publishing and GitHub Release logic. Because it is under `vendor/workbuddy-shift/.github/`, it is not an active repository workflow today; do not copy it into the root `.github/workflows/` unchanged.
+5. Before any release build, create BuddyPool-specific application identity, updater infrastructure and signing-key handling. Never commit private signing keys or passwords.
 
 ## Build and validation status
 
-This is a static source/configuration audit. No full clone, dependency installation, local build, or test execution has been performed in this environment. Upstream CI workflow definitions were inspected, but that is not evidence that this pinned commit currently passes CI. BuddyPool must run the checks itself after the source baseline is imported.
+The GitHub import workflow completed successfully and its job steps (checkout, pinned source import, workspace/license verification, push) all report success. The subtree commit has the expected upstream split and parent records.
 
-## Controlled import sequence
+No full dependency install, local build, Rust test, frontend test, or desktop package build has been performed in this environment. No passing build/test claim is made. Run BuddyPool-owned CI against this branch and record the actual job results before product feature work is merged.
 
-1. Import the pinned Shift source into this integration branch while preserving Git history where practical and retaining all license/NOTICE files.
-2. Keep BuddyPool-specific audit documents and product notes under `docs/buddypool/` (or another clearly separated namespace); do not mix diagnostic Python scaffolding into Shift's runtime.
-3. Change product identity and release configuration before creating distributable artifacts.
-4. Re-run upstream tests/build checks in BuddyPool CI and record actual results.
-5. Only after the imported baseline is reproducible, add product-specific features in small commits.
+## Next gates
+
+1. Add a root BuddyPool CI workflow that runs the vendored Shift checks from `vendor/workbuddy-shift/` without activating upstream publishing workflows.
+2. Run the test workflow and resolve actual compile/test failures, if any.
+3. Isolate app identity, updater checks, signing and package names before creating distributable artifacts.
+4. Verify the cloud-computer compatibility spike and provider boundaries.
+5. Add BuddyPool-specific features in small, independently testable commits.
 
 ## Explicitly not done
 
-- No upstream source files have yet been copied into this repository.
-- No release identity, signing keys, updater endpoints or package names have been changed.
+- No BuddyPool desktop release has been built.
+- No BuddyPool-specific updater endpoint or signing key has been created.
+- No cloud-computer sync runtime has been implemented.
 - No claim is made that the imported code has been built or tested.
