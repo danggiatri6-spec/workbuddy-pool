@@ -49,8 +49,12 @@ class SharedSessionService:
     ) -> SharedSessionRecord:
         if not isinstance(plaintext, bytes) or not plaintext:
             raise ValueError("plaintext must be non-empty bytes")
-        owner = self.registry._require_id(owner_account_id, "owner_account_id")
-        source_id = self.registry._require_id(source_session_id, "source_session_id")
+        owner = owner_account_id.strip() if isinstance(owner_account_id, str) else ""
+        source_id = source_session_id.strip() if isinstance(source_session_id, str) else ""
+        if not owner or len(owner) > 256:
+            raise ValueError("owner_account_id must be a non-empty string of at most 256 characters")
+        if not source_id or len(source_id) > 256:
+            raise ValueError("source_session_id must be a non-empty string of at most 256 characters")
         # Validate ownership before creating a remote object, avoiding orphaned blobs
         # for unknown account IDs.
         self.registry.get_accessible_binding(owner, owner)
