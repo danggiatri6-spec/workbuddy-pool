@@ -87,8 +87,8 @@ class SharedSessionService:
             raise TypeError("payload store must return bytes")
         metadata = SharedSessionRecord(
             record_id=revision.record_id,
-            owner_account_id="",
-            source_session_id="",
+            owner_account_id=revision.owner_account_id,
+            source_session_id=revision.source_session_id,
             title=revision.title,
             content_ref=revision.content_ref,
             updated_at=revision.updated_at,
