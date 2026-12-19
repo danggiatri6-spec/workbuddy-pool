@@ -104,7 +104,8 @@ export default function SettingsPage() {
       "settings-tools": () => <SupportedToolsCard />,
       // issue #74 / T12：四类客户端的安装位置。行级锚点由卡片自己渲染
       // （`client-paths-<slot>`），账号页「打开失败 → 选择安装位置」直接落到那一行。
-      "settings-client-paths": () => <ClientPathsCard />,\n      "settings-workbuddy-data-roots": () => <WorkBuddyDataRootsCard />,
+      "settings-client-paths": () => <ClientPathsCard />,
+      "settings-workbuddy-data-roots": () => <WorkBuddyDataRootsCard />,
       "settings-account-sync": () => (
         <SettingsMergedCard
           id="settings-account-sync"
