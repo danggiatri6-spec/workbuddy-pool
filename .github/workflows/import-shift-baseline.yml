@@ -1,0 +1,111 @@
+name: Import pinned WorkBuddy Shift baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Existing BuddyPool branch to receive the pinned upstream subtree
+        required: true
+        default: integration/shift-baseline
+        type: string
+      confirm_import:
+        description: Type IMPORT_SHIFT_8965F97 to confirm this source import
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shift-source-import-${{ inputs.target_branch }}
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate explicit import confirmation
+        shell: bash
+        env:
+          CONFIRM_IMPORT: ${{ inputs.confirm_import }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIRM_IMPORT" != "IMPORT_SHIFT_8965F97" ]]; then
+            echo "Import not started: exact confirmation string is required." >&2
+            exit 1
+          fi
+      - name: Validate target branch
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET_BRANCH" != "integration/shift-baseline" && "$TARGET_BRANCH" != "work/shift-import-automation" ]]; then
+            echo "Target branch is not on the allowlist: $TARGET_BRANCH" >&2
+            exit 1
+          fi
+      - name: Checkout target BuddyPool branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_branch }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Import exact upstream commit as a Git subtree
+        shell: bash
+        run: |
+          set -euo pipefail
+          UPSTREAM_REPO="https://github.com/magicapple123/workbuddy-shift.git"
+          UPSTREAM_COMMIT="8965f97f41f191f0d7a8f70388452fe789682ac9"
+          PREFIX="vendor/workbuddy-shift"
+
+          if [[ -e "$PREFIX" ]]; then
+            echo "$PREFIX already exists; refusing to overwrite an existing import." >&2
+            exit 1
+          fi
+
+          git remote add shift-upstream "$UPSTREAM_REPO"
+          git fetch --no-tags shift-upstream "$UPSTREAM_COMMIT"
+          ACTUAL="$(git rev-parse FETCH_HEAD)"
+          test "$ACTUAL" = "$UPSTREAM_COMMIT"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git subtree add --prefix="$PREFIX" shift-upstream "$UPSTREAM_COMMIT" \
+            -m "vendor: import WorkBuddy Shift $UPSTREAM_COMMIT"
+      - name: Verify imported source and attribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f vendor/workbuddy-shift/Cargo.toml
+          test -f vendor/workbuddy-shift/LICENSE
+          test -f vendor/workbuddy-shift/NOTICE
+          for member in \
+            crates/wb-shift-core \
+            crates/wb-shift-server \
+            crates/companion-core \
+            crates/companion-runtime \
+            crates/companion-desktop \
+            src-tauri; do
+            test -f "vendor/workbuddy-shift/$member/Cargo.toml"
+          done
+          git log -1 --format='%H %s'
+          git status --short
+      - name: Push imported subtree
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          set -euo pipefail
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+      - name: Publish import summary
+        run: |
+          {
+            echo "## WorkBuddy Shift source import"
+            echo "- Upstream: https://github.com/magicapple123/workbuddy-shift"
+            echo "- Pinned commit: `8965f97f41f191f0d7a8f70388452fe789682ac9`"
+            echo "- Destination: `vendor/workbuddy-shift`"
+            echo "- Import method: Git subtree (upstream history retained)"
+            echo "- License and NOTICE presence: verified"
+            echo "- No build or test success is implied by this import workflow."
+            echo "- Product identity and updater cleanup remain a separate required patch."
+          } >> "$GITHUB_STEP_SUMMARY"
