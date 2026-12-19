@@ -1,11 +1,21 @@
 # Upstream Code Reuse Plan
 
-Status: source-guided integration is the default development strategy for BuddyPool.
+Status: **WorkBuddy Shift is the primary upstream codebase and architectural foundation.** Other projects are secondary references only.
 
 BuddyPool must prefer verified implementations from the upstream projects below over
 inventing WorkBuddy storage formats, account switching behavior, or migration rules.
 Do not copy code until the exact source files, current upstream revision, license,
 dependencies, platform assumptions, and safety behavior have been reviewed.
+
+## Source priority and product direction
+
+WorkBuddy Shift is the primary base for BuddyPool. Audit and reuse its working modules first, keeping its Rust/Tauri stack and established behavior wherever practical. BuddyPool should become a focused productized extension of Shift rather than a parallel reimplementation.
+
+- Primary: WorkBuddy Shift — inspect its full current source, module boundaries, storage model, account/session operations, UI, packaging, and tests. Prefer adapting its code directly over rewriting equivalent functionality.
+- Secondary: workbuddy-account-migrate — consult only for migration, export/import, integrity checks, backup and rollback gaps not already solved by Shift.
+- Tertiary: WorkBuddy Switch — use for historical comparison or to understand inherited behavior where Shift source/comments/tests are unclear. Do not build duplicate implementations from it.
+
+Implementation priority: first establish a reproducible build of the pinned Shift revision; then create a BuddyPool integration branch/fork baseline; then make small, tested changes for product-specific features. Avoid adding new Python architecture unless a verified integration boundary requires it.
 
 ## Upstream projects
 
