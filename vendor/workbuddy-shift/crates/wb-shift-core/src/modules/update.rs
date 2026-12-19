@@ -610,8 +610,8 @@ mod tests {
         assert_eq!(
             urls,
             vec![
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest.json",
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest-macos-aarch64.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest-macos-aarch64.json",
             ]
         );
     }
@@ -622,9 +622,9 @@ mod tests {
         assert_eq!(
             urls,
             vec![
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest.json",
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest-windows-x86_64.json",
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest-macos-x86_64.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest-windows-x86_64.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest-macos-x86_64.json",
             ]
         );
     }
@@ -632,8 +632,8 @@ mod tests {
     /// 默认更新源必须是本项目自己的发布仓库（上游 changexbc 会让用户被"升级"回原版）。
     #[test]
     fn github_constants_point_at_own_repository() {
-        assert_eq!(GITHUB_OWNER, "magicapple123");
-        assert_eq!(GITHUB_REPO, "workbuddy-shift");
+        assert_eq!(GITHUB_OWNER, "danggiatri6-spec");
+        assert_eq!(GITHUB_REPO, "workbuddy-pool");
     }
 
     /// 单个用例独占的临时配置文件（绝不触碰真实 `~/.workbuddy-shift`）。
