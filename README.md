@@ -14,7 +14,7 @@ See [the Shift integration gate](docs/SHIFT_INTEGRATION_GATE.md) and [the curren
 
 ## Product direction
 
-1. Multi-account profile and account/session isolation.
+1. Independent WorkBuddy account identities over a shared conversation/data pool; account ownership metadata is retained for attribution, not used as a cross-account read barrier.
 2. Safe account switching with session continuity.
 3. Copy, migrate and link conversations with explicit copy-vs-move semantics.
 4. Cross-device project/session export and import.
@@ -40,7 +40,7 @@ See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md), [Official WorkBuddy Clou
 ## Architecture direction
 
 - **Desktop/core:** inherit Shift's Rust workspace and Tauri + React architecture.
-- **Cloud data plane:** encrypted object storage plus transactional metadata, manifests, durable device cursors and resumable/idempotent transfers. It must retain uploaded data independently of the local PC.
+- **Cloud data plane:** encrypted object storage plus transactional metadata, manifests, durable device cursors and resumable/idempotent transfers. All registered WorkBuddy accounts can discover and read the shared pool; each record retains its source `owner_account_id` for attribution and restore routing. The pool must retain uploaded data independently of the local PC.
 - **WorkBuddy cloud-computer connector:** use a documented provider API/shared mount where available; otherwise run a BuddyPool pull/apply agent inside the cloud computer. An explicit export/import fallback is required if neither is possible.
 - **Migration/recovery:** extend verified Shift flows; consult account-migrate for gaps.
 - Cloud/mobile implementation follows a compatibility spike and a reproducible Shift-derived local baseline; do not add a speculative parallel account/session engine.
@@ -52,3 +52,10 @@ See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md), [Official WorkBuddy Clou
 - **Build/test:** not yet run in BuddyPool. A successful import is not a successful build.
 - **Release safety:** upstream Tauri app identity and updater configuration still require isolation before any distributable build.
 - **Next:** run BuddyPool-owned CI on the imported baseline, then implement BuddyPool identity/update isolation and cloud sync integration.
+
+
+## Shared-data account model
+
+WorkBuddy Pool uses **multiple identities over one shared data pool**, not isolated per-account data silos. Switching the active WorkBuddy identity must not hide conversations or backup records owned by another registered account. Account IDs remain independent and are retained as ownership/attribution metadata; they are not read-access boundaries. The registry exposes `list_accessible_bindings` and `get_accessible_binding` for this shared-read policy.
+
+Cross-account read is intentional product behavior. Cross-account mutation, deletion, overwrite and restore-target permissions remain separate controls and must not be inferred from read access. Restore operations must identify both the source owner and destination account explicitly.
