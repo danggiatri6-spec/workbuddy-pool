@@ -142,6 +142,10 @@ class SharedQuarkRegistry:
             connected = conn.execute(
                 "SELECT account_key FROM shared_quark_connection WHERE singleton_id = 1"
             ).fetchone()
+            previous = conn.execute("""
+                SELECT state FROM workbuddy_account_bindings
+                WHERE workbuddy_account_id = ?
+            """, (account_id,)).fetchone()
             state = "queued" if connected else "awaiting_quark_auth"
             conn.execute("""
                 INSERT INTO workbuddy_account_bindings
