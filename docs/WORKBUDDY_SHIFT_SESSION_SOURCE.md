@@ -82,6 +82,23 @@ Still not implemented: a package decoder/restore path, attachment/auxiliary arti
 
 ## Custom WorkBuddy data roots
 
+Shift settings now persist independent CN and AI data-root paths in
+`<Shift settings home>/.workbuddy-pool/workbuddy_data_roots.json`; this file
+is separate from WorkBuddy's own data directory. The settings page exposes a
+desktop folder picker for each variant, validates the selected root before
+saving, and offers a reset to the variant default. A saved root is automatically
+used by the snapshot exporter unless the command explicitly supplies
+`sourceDataRoot`.
+
+Discovery is deliberately conservative: it checks only the variant's documented
+default home directory and the explicit `WORKBUDDY_DATA_ROOT_CN` /
+`WORKBUDDY_DATA_ROOT_AI` environment overrides. It never recursively scans
+whole drives. Validation requires a non-symlink directory containing a regular
+`workbuddy.db`, a regular `projects/` directory, a readable SQLite database
+with `sessions.id` and `sessions.deleted_at`, and a matching JSONL body for
+every non-deleted session row. A custom location can still be selected manually
+even if it is not in the discovery candidates.
+
 The session snapshot export now accepts an optional absolute `sourceDataRoot`
 through the Tauri `create_session_snapshot` command. When supplied, this directory
 is used instead of the selected variant's default `WbVariant::data_root()`.
