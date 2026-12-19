@@ -247,9 +247,12 @@ fn verify_snapshot_files(root: &Path, manifest: &SessionSnapshotManifest) -> Res
         return Err("快照数据库路径不符合格式约定".to_string());
     }
     let mut seen = std::collections::HashSet::new();
-    for item in std::iter::once(&manifest.database).chain(manifest.session_bodies.iter()) {
+    for (index, item) in std::iter::once(&manifest.database)
+        .chain(manifest.session_bodies.iter())
+        .enumerate()
+    {
         let normalized = normalize_relative_path(Path::new(&item.path))?;
-        if !std::ptr::eq(item, &manifest.database)
+        if index > 0
             && (!normalized.starts_with("projects/") || !normalized.ends_with(".jsonl"))
         {
             return Err("会话正文路径不在 projects JSONL 白名单内".to_string());
