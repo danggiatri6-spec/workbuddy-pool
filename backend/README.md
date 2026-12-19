@@ -21,3 +21,17 @@ PYTHONPATH=backend python -m unittest discover -s tests -v
 ```
 
 This is an initial storage/discovery foundation, not yet a complete WorkBuddy filesystem adapter or user-facing app.
+
+## Metadata-only inspection CLI
+
+After selecting the local data directory explicitly, run:
+
+```bash
+PYTHONPATH=backend python -m buddypool.inspection_cli "C:/Users/you/AppData/Roaming/WorkBuddy"
+```
+
+The JSON report lists SQLite table/column names and candidate tables, plus JSONL
+relative paths, byte sizes, and line counts. It never emits JSONL row contents.
+The inventory is capped at 200 files by default; pass `--max-jsonl-files` to
+adjust the cap. This is still a structural report, not a verified session parser:
+unknown client versions and layouts remain labeled for manual review.
