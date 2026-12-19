@@ -157,6 +157,10 @@ The Quark provider stores these packages as opaque encrypted files. It does not 
 - Claiming true append-only incremental parsing for files that have not passed append-only validation.
 
 
+## Shared session service implementation boundary
+
+`backend/buddypool/shared_sessions.py` now provides `SharedSessionService` over an injected `EncryptedSessionPayloadStore` protocol. It validates the source account, sends payload bytes to the adapter for encryption/durable storage, indexes only the returned opaque reference, and lets any registered account retrieve the payload through the same adapter after shared-index authorization. Title search supports owner filtering and bounded pagination. Tests use a fake in-memory adapter to verify orchestration only; they do not prove encryption, persistence, Quark transfer, or WorkBuddy UI integration. A production adapter must implement authenticated encryption, durable content-addressed storage, key management and integrity verification before this path is production-ready.
+
 ## Shared-pool access rule
 
 The active WorkBuddy login is not a filter for conversation discovery. A registered account can search and read records owned by any other registered account. Every indexed session/message/attachment must carry its original `owner_account_id`, stable source IDs and source namespace. The owner field supports attribution, source routing and recovery; it must not be used as an implicit read ACL. Write, delete, overwrite and restore-to-another-account permissions remain separate policy decisions.
