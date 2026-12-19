@@ -12,8 +12,10 @@ class FakeEncryptedPayloadStore:
 
     def __init__(self):
         self.payloads = {}
+        self.put_calls = 0
 
     def put_encrypted_payload(self, owner_account_id, source_session_id, plaintext):
+        self.put_calls += 1
         digest = hashlib.sha256(plaintext).hexdigest()
         ref = f"opaque://{owner_account_id}/{source_session_id}/{digest}"
         self.payloads[ref] = plaintext
@@ -106,6 +108,12 @@ class SharedSessionServiceTests(unittest.TestCase):
         metadata = self.service.publish("account-b", "session-3", "Private ref", b"x")
         with self.assertRaises(KeyError):
             self.service.read("unknown-account", metadata.record_id)
+
+    def test_invalid_title_is_rejected_before_payload_upload(self):
+        calls_before = self.store.put_calls
+        with self.assertRaises(ValueError):
+            self.service.publish("account-b", "session-invalid", "x" * 1025, b"payload")
+        self.assertEqual(self.store.put_calls, calls_before)
 
     def test_empty_payload_is_rejected(self):
         with self.assertRaises(ValueError):
