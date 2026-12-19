@@ -1,0 +1,60 @@
+# WorkBuddy Shift session-source integration
+
+## Verified upstream data layout
+
+BuddyPool vendors WorkBuddy Shift v0.10.8 at a pinned upstream revision. The Shift core source defines the WorkBuddy session store as a coordinated set of artifacts, not a single database:
+
+- Session metadata: `<variant data root>/workbuddy.db`, `sessions` table.
+- Message history: `<variant data root>/projects/{workspace}/{conversation_id}.jsonl`.
+- Client cloud ownership mapping: the highest-version `edge-sync-mapping*.db` discovered in the same data root. The Shift source explicitly says this mapping is maintained by the WorkBuddy edge-sync extension; BuddyPool must not fabricate mapping rows.
+
+The data root is variant-specific: `~/.workbuddy` for CN and `~/.workbuddy-ai` for AI. Resolve it through Shift's `WbVariant::data_root()` / `SessionPaths::for_variant()`; do not duplicate these paths in BuddyPool.
+
+Relevant pinned source locations:
+
+- `crates/wb-shift-core/src/modules/session/mod.rs`
+- `crates/wb-shift-core/src/modules/session/paths.rs`
+- `crates/wb-shift-core/src/modules/session/query.rs`
+- `src-tauri/src/commands/sessions.rs`
+
+## Integration boundary
+
+The first production integration should be a Shift-native snapshot/export command, invoked from the existing Tauri command boundary. It should call the existing core session/path utilities and return a versioned package or stream to BuddyPool. Do not let the Python backend guess a user's home directory or open a live WorkBuddy database independently.
+
+The export operation must:
+
+1. Resolve the account record and its `WbVariant`; preserve the stable account ID and WorkBuddy UID separately.
+2. Acquire the same WorkBuddy session-operation lock used by Shift's session operations. If the client is actively writing the selected account's database, fail closed or defer the export.
+3. Take a consistent SQLite snapshot of `workbuddy.db` (including WAL-consistent state), using the existing Shift backup/snapshot primitives rather than copying the main DB file while it is live.
+4. Enumerate the account's non-deleted session rows and resolve each conversation's JSONL with Shift's existing project lookup. Include the exact relative workspace path, original conversation ID, byte length, and SHA-256 digest.
+5. Include the SQLite snapshot and every referenced JSONL file in one manifest-bound package. Reject missing, truncated, duplicate, path-traversal, or digest-mismatched entries.
+6. Treat edge-sync mapping databases as client-managed state. Preserve them only as opaque optional backup artifacts if a separately reviewed restore contract requires it; never synthesize or edit their rows.
+7. Keep the original Shift session IDs and JSONL bytes unchanged. BuddyPool's shared index may add its own record IDs, but those must not replace source IDs.
+8. Encrypt the complete package with a vetted authenticated-encryption implementation before remote persistence. The current Python fake payload store is test-only and is not an encryption implementation.
+
+## Suggested package manifest (v1)
+
+The manifest is metadata, not a replacement for the source artifacts:
+
+- `format`: `workbuddy-shift-session-snapshot`
+- `format_version`: integer `1`
+- `source`: product, pinned Shift version, variant, WorkBuddy account ID, WorkBuddy UID
+- `created_at`: UTC timestamp
+- `database`: relative path, size, SHA-256
+- `sessions`: array of original session ID, title, updated timestamp, JSONL relative path, size, SHA-256
+- `files`: complete allow-listed file inventory
+
+All paths must be normalized relative paths. The importer must reject absolute paths, parent traversal, symlinks, duplicate paths, unlisted archive members, and size/hash mismatches.
+
+## Restore and cross-account read policy
+
+- Any registered WorkBuddy account may read any account's shared sessions, as specified by the BuddyPool product policy.
+- Keep `owner_account_id`, source WorkBuddy UID, source session ID, and source variant as provenance metadata.
+- Cross-account read permission does not imply permission to overwrite, delete, or restore into another account. Those mutations require a separate explicit target-account operation and conflict preview.
+- Restoring into a live WorkBuddy account must use Shift's existing copy/restore safety checks and must not overwrite an active account's database.
+
+## Current implementation status
+
+Implemented in BuddyPool backend: shared session metadata index, history revisions, cross-account read/search, and an injectable encrypted-payload-store interface.
+
+Not implemented: the Shift-native snapshot command, package encoder/decoder, production authenticated encryption, durable blob storage, Quark transport, and cloud-computer transfer. No production integration should be claimed until those pieces and their tests exist.
