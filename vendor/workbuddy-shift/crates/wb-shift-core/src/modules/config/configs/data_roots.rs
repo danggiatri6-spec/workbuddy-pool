@@ -274,6 +274,39 @@ mod tests {
     }
 
     #[test]
+    fn validates_jsonl_session_identity() {
+        let root = fixture_root();
+        let workspace = root.join("projects/workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        fs::write(
+            workspace.join("session-a.jsonl"),
+            br#"{"type":"user","sessionId":"session-a"}"#,
+        )
+        .unwrap();
+        assert!(validate_workbuddy_data_root(&root).is_ok());
+
+        fs::write(
+            workspace.join("session-a.jsonl"),
+            br#"{"type":"user","sessionId":"another-session"}"#,
+        )
+        .unwrap();
+        let error = validate_workbuddy_data_root(&root).unwrap_err();
+        assert!(error.contains("身份不匹配"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_empty_jsonl_session_body() {
+        let root = fixture_root();
+        let workspace = root.join("projects/workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        fs::write(workspace.join("empty.jsonl"), b"").unwrap();
+        let error = validate_workbuddy_data_root(&root).unwrap_err();
+        assert!(error.contains("会话正文为空"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn rejects_database_without_sessions_schema() {
         let root = std::env::temp_dir().join(format!("wb-data-root-schema-{}", Uuid::new_v4()));
         fs::create_dir_all(root.join("projects")).unwrap();
