@@ -9,7 +9,7 @@ use crate::modules::{process, session_link};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Component, Path};
 use uuid::Uuid;
 
@@ -169,7 +169,7 @@ fn build_snapshot(
         &mut session_bodies,
     )?;
     session_bodies.sort_by(|a, b| a.path.cmp(&b.path));
-    verify_session_body_coverage(&db_path, &session_bodies)?;
+    verify_session_body_coverage(&db_path, &source_projects, &session_bodies)?;
 
     let manifest = SessionSnapshotManifest {
         format: "workbuddy-shift-session-snapshot".to_string(),
@@ -208,6 +208,7 @@ fn build_snapshot(
 /// Ensure every live session row in the snapshot database has a matching JSONL body.
 fn verify_session_body_coverage(
     database_path: &Path,
+    projects_root: &Path,
     session_bodies: &[SnapshotFile],
 ) -> Result<(), String> {
     let connection = rusqlite::Connection::open_with_flags(
@@ -242,14 +243,20 @@ fn verify_session_body_coverage(
         );
     }
 
-    let body_ids: std::collections::HashSet<&str> = session_bodies
-        .iter()
-        .filter_map(|body| {
-            Path::new(&body.path)
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-        })
-        .collect();
+    let mut body_ids = std::collections::HashSet::new();
+    for body in session_bodies {
+        let relative = Path::new(&body.path)
+            .strip_prefix("projects")
+            .map_err(|_| format!("快照正文路径不在 projects 目录内：{}", body.path))?;
+        let expected_id = Path::new(&body.path)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .ok_or_else(|| format!("无法解析会话正文文件名：{}", body.path))?;
+        if !body_ids.insert(expected_id.to_string()) {
+            return Err(format!("快照中存在重复会话正文 ID：{expected_id}"));
+        }
+        verify_jsonl_session_identity(&projects_root.join(relative), expected_id)?;
+    }
     let mut statement = connection
         .prepare("SELECT id FROM sessions WHERE deleted_at IS NULL")
         .map_err(|e| format!("读取 WorkBuddy 会话索引失败：{e}"))?;
@@ -269,6 +276,39 @@ fn verify_session_body_coverage(
         return Err(format!(
             "快照不完整：数据库中有 {missing} 条未删除会话缺少对应 JSONL 正文"
         ));
+    }
+    Ok(())
+}
+
+/// Verify every JSONL record belongs to the conversation identified by its filename.
+fn verify_jsonl_session_identity(path: &Path, expected_id: &str) -> Result<(), String> {
+    let file = File::open(path).map_err(|e| format!("会话正文无法打开：{}：{e}", path.display()))?;
+    let reader = BufReader::new(file);
+    let mut records = 0usize;
+    for (index, line) in reader.lines().enumerate() {
+        let line = line.map_err(|e| {
+            format!("读取会话正文失败：{} 第 {} 行：{e}", path.display(), index + 1)
+        })?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let value: serde_json::Value = serde_json::from_str(&line).map_err(|e| {
+            format!("会话正文 JSON 格式错误：{} 第 {} 行：{e}", path.display(), index + 1)
+        })?;
+        let actual_id = value.get("sessionId").and_then(serde_json::Value::as_str);
+        if actual_id != Some(expected_id) {
+            return Err(format!(
+                "会话正文身份不匹配：{} 第 {} 行，文件 ID 为 {}，正文 sessionId 为 {}",
+                path.display(),
+                index + 1,
+                expected_id,
+                actual_id.unwrap_or("<missing>")
+            ));
+        }
+        records += 1;
+    }
+    if records == 0 {
+        return Err(format!("会话正文为空：{}", path.display()));
     }
     Ok(())
 }
@@ -451,9 +491,10 @@ mod tests {
     }
 
     #[test]
-    fn session_body_coverage_rejects_missing_live_jsonl() {
+    fn session_body_coverage_rejects_missing_or_mismatched_live_jsonl() {
         let root = std::env::temp_dir().join(format!("wb-shift-coverage-test-{}", Uuid::new_v4()));
-        fs::create_dir_all(&root).unwrap();
+        let projects = root.join("projects/workspace");
+        fs::create_dir_all(&projects).unwrap();
         let database = root.join(DATABASE_FILE);
         let connection = rusqlite::Connection::open(&database).unwrap();
         connection
@@ -466,27 +507,43 @@ mod tests {
             .unwrap();
         drop(connection);
 
-        let bodies = vec![SnapshotFile {
+        fs::write(
+            projects.join("present.jsonl"),
+            b"{\\"type\\":\\"user\\",\\"sessionId\\":\\"present\\"}\\n",
+        )
+        .unwrap();
+        let present = SnapshotFile {
             path: "projects/workspace/present.jsonl".to_string(),
             size: 0,
             sha256: String::new(),
-        }];
-        let error = verify_session_body_coverage(&database, &bodies).unwrap_err();
-        assert!(error.contains("1 条未删除会话缺少对应 JSONL 正文"));
+        };
+        let error = verify_session_body_coverage(&database, &root.join("projects"), &[present.clone()])
+            .unwrap_err();
+        assert!(error.contains("缺少对应 JSONL 正文"));
 
+        fs::write(
+            projects.join("missing.jsonl"),
+            b"{\\"type\\":\\"assistant\\",\\"sessionId\\":\\"missing\\"}\\n",
+        )
+        .unwrap();
         let complete = vec![
-            SnapshotFile {
-                path: "projects/workspace/present.jsonl".to_string(),
-                size: 0,
-                sha256: String::new(),
-            },
+            present.clone(),
             SnapshotFile {
                 path: "projects/workspace/missing.jsonl".to_string(),
                 size: 0,
                 sha256: String::new(),
             },
         ];
-        assert!(verify_session_body_coverage(&database, &complete).is_ok());
+        assert!(verify_session_body_coverage(&database, &root.join("projects"), &complete).is_ok());
+
+        fs::write(
+            projects.join("missing.jsonl"),
+            b"{\\"type\\":\\"assistant\\",\\"sessionId\\":\\"wrong-id\\"}\\n",
+        )
+        .unwrap();
+        let error = verify_session_body_coverage(&database, &root.join("projects"), &complete)
+            .unwrap_err();
+        assert!(error.contains("身份不匹配"));
         let _ = fs::remove_dir_all(root);
     }
 
