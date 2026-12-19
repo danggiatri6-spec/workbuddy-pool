@@ -69,15 +69,13 @@ pub fn create_session_snapshot_at(
         if !root.is_absolute() {
             return Err("WorkBuddy 数据目录必须使用绝对路径".to_string());
         }
-        let root_metadata = fs::symlink_metadata(root)
-            .map_err(|e| format!("WorkBuddy 数据目录无法读取：{e}"))?;
+        let root_metadata =
+            fs::symlink_metadata(root).map_err(|e| format!("WorkBuddy 数据目录无法读取：{e}"))?;
         if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() {
-            return Err(
-                "WorkBuddy 数据目录必须是普通目录，不能是符号链接".to_string(),
-            );
+            return Err("WorkBuddy 数据目录必须是普通目录，不能是符号链接".to_string());
         }
-        let canonical_root = fs::canonicalize(root)
-            .map_err(|e| format!("WorkBuddy 数据目录无法访问：{e}"))?;
+        let canonical_root =
+            fs::canonicalize(root).map_err(|e| format!("WorkBuddy 数据目录无法访问：{e}"))?;
         paths.data_root = canonical_root;
         true
     } else {
