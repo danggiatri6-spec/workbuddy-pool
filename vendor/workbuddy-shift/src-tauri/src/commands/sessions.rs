@@ -291,7 +291,6 @@ pub async fn session_discard_write(operation_id: String) -> Result<Value, String
     .map_err(|e| e.to_string())?
 }
 
-
 /// Export a verified WorkBuddy session snapshot package to a user-selected directory.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn create_session_snapshot(
