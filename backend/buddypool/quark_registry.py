@@ -412,6 +412,30 @@ class SharedQuarkRegistry:
             row["content_ref"], row["updated_at"], row["archived_at"],
         ) for row in rows]
 
+    def get_accessible_session_revision(
+        self, requesting_account_id: str, revision_id: int,
+    ) -> SharedSessionRevision:
+        """Read a historical session revision from the shared pool."""
+        requester = self._require_id(requesting_account_id, "requesting_account_id")
+        if not isinstance(revision_id, int) or revision_id < 1:
+            raise ValueError("revision_id must be a positive integer")
+        with self._connect() as conn:
+            if not conn.execute(
+                "SELECT 1 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?",
+                (requester,),
+            ).fetchone():
+                raise KeyError(f"Unknown WorkBuddy account: {requester}")
+            row = conn.execute("""
+                SELECT revision_id, record_id, title, content_ref, updated_at, archived_at
+                FROM shared_session_revisions WHERE revision_id = ?
+            """, (revision_id,)).fetchone()
+        if not row:
+            raise KeyError(f"Unknown shared session revision: {revision_id}")
+        return SharedSessionRevision(
+            row["revision_id"], row["record_id"], row["title"],
+            row["content_ref"], row["updated_at"], row["archived_at"],
+        )
+
     def get_accessible_session(
         self, requesting_account_id: str, record_id: str,
     ) -> SharedSessionRecord:
