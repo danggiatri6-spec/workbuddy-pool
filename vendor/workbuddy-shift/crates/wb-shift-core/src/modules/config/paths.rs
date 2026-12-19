@@ -107,12 +107,12 @@ pub fn store_dir() -> PathBuf {
     store_dir_at(&home_dir())
 }
 
-/// 可注入家目录的 store 根：`<home>/.workbuddy-shift`。
+/// 可注入家目录的 store 根：`<home>/.workbuddy-pool`。
 ///
 /// `WB_SHIFT_HOME` 沙箱、单测临时目录都走这里；新增落盘文件请用它的返回值拼路径，
 /// 不要再自己写一遍 `.workbuddy-shift`（写两遍就会有一处忘记认沙箱）。
 pub fn store_dir_at(home: &Path) -> PathBuf {
-    home.join(".workbuddy-shift")
+    home.join(".workbuddy-pool")
 }
 
 pub fn accounts_file() -> PathBuf {
