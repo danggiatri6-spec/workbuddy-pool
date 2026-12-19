@@ -135,16 +135,18 @@ fn build_snapshot(
         database,
         session_bodies,
     };
-    let manifest_bytes = serde_json::to_vec_pretty(&manifest)
-        .map_err(|e| format!("快照清单序列化失败：{e}"))?;
+    let manifest_bytes =
+        serde_json::to_vec_pretty(&manifest).map_err(|e| format!("快照清单序列化失败：{e}"))?;
     let manifest_path = destination.join(MANIFEST_FILE);
     let mut file = File::create(&manifest_path).map_err(|e| format!("快照清单创建失败：{e}"))?;
-    file.write_all(&manifest_bytes).map_err(|e| format!("快照清单写入失败：{e}"))?;
-    file.sync_all().map_err(|e| format!("快照清单持久化失败：{e}"))?;
+    file.write_all(&manifest_bytes)
+        .map_err(|e| format!("快照清单写入失败：{e}"))?;
+    file.sync_all()
+        .map_err(|e| format!("快照清单持久化失败：{e}"))?;
 
     let read_back = fs::read(&manifest_path).map_err(|e| format!("快照清单回读失败：{e}"))?;
-    let parsed: SessionSnapshotManifest = serde_json::from_slice(&read_back)
-        .map_err(|e| format!("快照清单回读解析失败：{e}"))?;
+    let parsed: SessionSnapshotManifest =
+        serde_json::from_slice(&read_back).map_err(|e| format!("快照清单回读解析失败：{e}"))?;
     if parsed != manifest {
         return Err("快照清单写入后核验不一致".to_string());
     }
@@ -161,7 +163,9 @@ fn copy_project_tree(
     let entries = fs::read_dir(source).map_err(|e| format!("读取 projects 目录失败：{e}"))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("读取 projects 项失败：{e}"))?;
-        let file_type = entry.file_type().map_err(|e| format!("读取文件类型失败：{e}"))?;
+        let file_type = entry
+            .file_type()
+            .map_err(|e| format!("读取文件类型失败：{e}"))?;
         if file_type.is_symlink() {
             return Err(format!("快照拒绝符号链接：{}", entry.path().display()));
         }
@@ -172,7 +176,8 @@ fn copy_project_tree(
             copy_project_tree(&source_path, &target_path, package_root, files)?;
         } else if file_type.is_file() {
             if source_path.extension().is_some_and(|ext| ext == "jsonl") {
-                let package_relative = target_path.strip_prefix(package_root)
+                let package_relative = target_path
+                    .strip_prefix(package_root)
                     .map_err(|_| "会话正文路径越出快照目录")?;
                 let normalized = normalize_relative_path(package_relative)?;
                 copy_streamed(&source_path, &target_path)?;
@@ -205,11 +210,19 @@ fn copy_streamed(source: &Path, destination: &Path) -> Result<(), String> {
     let mut output = File::create(destination).map_err(|e| format!("会话正文快照创建失败：{e}"))?;
     let mut buffer = [0u8; 1024 * 1024];
     loop {
-        let count = input.read(&mut buffer).map_err(|e| format!("会话正文读取失败：{e}"))?;
-        if count == 0 { break; }
-        output.write_all(&buffer[..count]).map_err(|e| format!("会话正文快照写入失败：{e}"))?;
+        let count = input
+            .read(&mut buffer)
+            .map_err(|e| format!("会话正文读取失败：{e}"))?;
+        if count == 0 {
+            break;
+        }
+        output
+            .write_all(&buffer[..count])
+            .map_err(|e| format!("会话正文快照写入失败：{e}"))?;
     }
-    output.sync_all().map_err(|e| format!("会话正文快照持久化失败：{e}"))?;
+    output
+        .sync_all()
+        .map_err(|e| format!("会话正文快照持久化失败：{e}"))?;
     Ok(())
 }
 
@@ -225,8 +238,12 @@ fn describe_file(root: &Path, relative: &str) -> Result<SnapshotFile, String> {
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 1024 * 1024];
     loop {
-        let count = file.read(&mut buffer).map_err(|e| format!("快照文件读取失败：{e}"))?;
-        if count == 0 { break; }
+        let count = file
+            .read(&mut buffer)
+            .map_err(|e| format!("快照文件读取失败：{e}"))?;
+        if count == 0 {
+            break;
+        }
         hasher.update(&buffer[..count]);
     }
     Ok(SnapshotFile {
@@ -252,9 +269,7 @@ fn verify_snapshot_files(root: &Path, manifest: &SessionSnapshotManifest) -> Res
         .enumerate()
     {
         let normalized = normalize_relative_path(Path::new(&item.path))?;
-        if index > 0
-            && (!normalized.starts_with("projects/") || !normalized.ends_with(".jsonl"))
-        {
+        if index > 0 && (!normalized.starts_with("projects/") || !normalized.ends_with(".jsonl")) {
             return Err("会话正文路径不在 projects JSONL 白名单内".to_string());
         }
         if normalized != item.path || !seen.insert(normalized.clone()) {
@@ -307,9 +322,7 @@ mod tests {
             source_uid: None,
             created_at: 1,
             database: describe_file(&root, DATABASE_FILE).unwrap(),
-            session_bodies: vec![
-                describe_file(&root, "projects/workspace/session.jsonl").unwrap()
-            ],
+            session_bodies: vec![describe_file(&root, "projects/workspace/session.jsonl").unwrap()],
         };
         assert!(verify_snapshot_files(&root, &manifest).is_ok());
 
@@ -320,10 +333,8 @@ mod tests {
 
     #[test]
     fn manifest_only_allows_database_and_project_jsonl_paths() {
-        let root = std::env::temp_dir().join(format!(
-            "wb-shift-snapshot-path-test-{}",
-            Uuid::new_v4()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("wb-shift-snapshot-path-test-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join(DATABASE_FILE), b"db").unwrap();
         fs::write(root.join("secret.txt"), b"not a session").unwrap();
