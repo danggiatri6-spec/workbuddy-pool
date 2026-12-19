@@ -59,7 +59,9 @@ impl SessionPaths {
                 // the wrong WorkBuddy installation. Use a deliberately unavailable
                 // sentinel path so normal operations fail closed until settings are fixed.
                 eprintln!("[session] failed to load custom WorkBuddy data roots: {error}");
-                store_dir().join("invalid-workbuddy-data-root-config").join(variant.as_str())
+                store_dir()
+                    .join("invalid-workbuddy-data-root-config")
+                    .join(variant.as_str())
             }
         };
         Self {
