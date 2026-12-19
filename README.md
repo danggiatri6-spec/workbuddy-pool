@@ -40,7 +40,7 @@ See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md), [Official WorkBuddy Clou
 ## Architecture direction
 
 - **Desktop/core:** inherit Shift's Rust workspace and Tauri + React architecture.
-- **Cloud data plane:** encrypted object storage plus transactional metadata, manifests, durable device cursors and resumable/idempotent transfers. All registered WorkBuddy accounts can discover and read the shared pool; each record retains its source `owner_account_id` for attribution and restore routing. The pool must retain uploaded data independently of the local PC.
+- **Cloud data plane:** encrypted object storage plus transactional metadata, manifests, durable device cursors and resumable/idempotent transfers. All registered WorkBuddy accounts can discover shared session metadata and encrypted-payload references; each record retains its source `owner_account_id` for attribution and restore routing. Production encrypted blob retrieval and full-text conversation search are still pending. The pool must retain uploaded data independently of the local PC.
 - **WorkBuddy cloud-computer connector:** use a documented provider API/shared mount where available; otherwise run a BuddyPool pull/apply agent inside the cloud computer. An explicit export/import fallback is required if neither is possible.
 - **Migration/recovery:** extend verified Shift flows; consult account-migrate for gaps.
 - Cloud/mobile implementation follows a compatibility spike and a reproducible Shift-derived local baseline; do not add a speculative parallel account/session engine.
@@ -59,3 +59,8 @@ See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md), [Official WorkBuddy Clou
 WorkBuddy Pool uses **multiple identities over one shared data pool**, not isolated per-account data silos. Switching the active WorkBuddy identity must not hide conversations or backup records owned by another registered account. Account IDs remain independent and are retained as ownership/attribution metadata; they are not read-access boundaries. The registry exposes `list_accessible_bindings` and `get_accessible_binding` for this shared-read policy.
 
 Cross-account read is intentional product behavior. Cross-account mutation, deletion, overwrite and restore-target permissions remain separate controls and must not be inferred from read access. Restore operations must identify both the source owner and destination account explicitly.
+
+
+## Shared-pool implementation status
+
+The local registry now supports cross-account account-binding discovery and a shared session index with source ownership plus opaque content references. Unit tests cover cross-account discovery, reading, owner filtering and idempotent re-indexing. This is not yet an end-to-end shared conversation store: production encrypted blob storage/retrieval, message-level search, and the desktop UI integration remain to be built and verified.
