@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 use uuid::Uuid;
 
 const SNAPSHOT_FORMAT: u32 = 1;
@@ -135,9 +135,6 @@ fn copy_project_tree(
             copy_project_tree(&source_path, &target_path, package_root, files)?;
         } else if file_type.is_file() {
             if source_path.extension().is_some_and(|ext| ext == "jsonl") {
-                let relative = source_path.strip_prefix(package_root.parent().unwrap_or(package_root))
-                    .unwrap_or(&source_path);
-                let _ = relative;
                 let package_relative = target_path.strip_prefix(package_root)
                     .map_err(|_| "会话正文路径越出快照目录")?;
                 let normalized = normalize_relative_path(package_relative)?;
@@ -206,9 +203,17 @@ fn verify_snapshot_files(root: &Path, manifest: &SessionSnapshotManifest) -> Res
     if manifest.format_version != SNAPSHOT_FORMAT {
         return Err("不支持的快照格式版本".to_string());
     }
+    if manifest.database.path != DATABASE_FILE {
+        return Err("快照数据库路径不符合格式约定".to_string());
+    }
     let mut seen = std::collections::HashSet::new();
     for item in std::iter::once(&manifest.database).chain(manifest.session_bodies.iter()) {
         let normalized = normalize_relative_path(Path::new(&item.path))?;
+        if !std::ptr::eq(item, &manifest.database)
+            && (!normalized.starts_with("projects/") || !normalized.ends_with(".jsonl"))
+        {
+            return Err("会话正文路径不在 projects JSONL 白名单内".to_string());
+        }
         if normalized != item.path || !seen.insert(normalized.clone()) {
             return Err("快照清单存在非规范或重复路径".to_string());
         }
