@@ -31,7 +31,9 @@ pub async fn validate_workbuddy_data_root(
     tauri::async_runtime::spawn_blocking(move || {
         config::validate_workbuddy_data_root(&PathBuf::from(path))?;
         Ok(json!({ "valid": true, "variant": variant.as_str() }))
-    }).await.map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -43,7 +45,9 @@ pub async fn save_workbuddy_data_root(
     tauri::async_runtime::spawn_blocking(move || {
         let roots = config::save_workbuddy_data_root(variant, &PathBuf::from(path))?;
         serde_json::to_value(roots).map_err(|e| format!("序列化数据目录配置失败：{e}"))
-    }).await.map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -52,5 +56,7 @@ pub async fn reset_workbuddy_data_root(variant: String) -> Result<serde_json::Va
     tauri::async_runtime::spawn_blocking(move || {
         let roots = config::clear_workbuddy_data_root(variant)?;
         serde_json::to_value(roots).map_err(|e| format!("序列化数据目录配置失败：{e}"))
-    }).await.map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
