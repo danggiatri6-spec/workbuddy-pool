@@ -14,7 +14,7 @@ impl Fixture {
         let base =
             std::env::temp_dir().join(format!("wb-settings-sync-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        let store = base.join(".workbuddy-shift");
+        let store = crate::modules::config::store_dir_at(&base);
         let cn = base.join(".workbuddy");
         let ai = base.join(".workbuddy-ai");
         std::fs::create_dir_all(&store).expect("建工具根");

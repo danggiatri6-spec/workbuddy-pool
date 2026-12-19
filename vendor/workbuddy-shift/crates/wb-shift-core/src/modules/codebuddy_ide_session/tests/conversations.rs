@@ -547,7 +547,7 @@ fn evidence_numbers(stats: &Value) -> (u64, u64, u64) {
 ///    加回来（那是它该做的事），但在本实验里会掩盖「副本里那 210,000 到底归谁」。
 fn evidence_snapshot(home: &Path, label: &str) -> Value {
     crate::modules::token_stats::clear_statistics_memo();
-    let history = home.join(".workbuddy-shift").join("token_history.db");
+    let history = crate::modules::config::store_dir_at(home).join("token_history.db");
     for suffix in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", history.display()));
     }
@@ -632,7 +632,7 @@ async fn evidence_ownership_boundary_numbers() {
         ))
         .expect("seed sandbox db");
 
-    let store = home.join(".workbuddy-shift");
+    let store = crate::modules::usage_origin::store_root_at(home);
     let backup_kind = store.join("backups").join("codebuddy-ide-db");
     let index_path = store.join(crate::modules::usage_origin::FILE_NAME);
 

@@ -72,10 +72,10 @@ def main() -> int:
         description="Watch WorkBuddy Shift accounts.json and queue shared-Quark cloud pulls"
     )
     home = Path(os.environ.get("WB_SHIFT_HOME") or Path.home())
-    default_accounts = home / ".workbuddy-shift" / "accounts.json"
+    default_accounts = home / ".workbuddy-pool" / "accounts.json"
     default_registry = home / ".buddypool" / "registry.sqlite3"
     parser.add_argument("--accounts-file", default=str(default_accounts),
-                        help="Path to Shift accounts.json (defaults to WB_SHIFT_HOME/.workbuddy-shift/accounts.json)")
+                        help="Path to Shift accounts.json (defaults to WB_SHIFT_HOME/.workbuddy-pool/accounts.json)")
     parser.add_argument("--registry", default=str(default_registry),
                         help="BuddyPool SQLite registry path (defaults to WB_SHIFT_HOME/.buddypool/registry.sqlite3)")
     parser.add_argument("--interval", type=float, default=5.0)

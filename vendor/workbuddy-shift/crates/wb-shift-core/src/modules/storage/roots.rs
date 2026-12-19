@@ -4,7 +4,7 @@
 //! 再逐级检查符号链接 / junction，最后按 canonicalize 结果复核仍在白名单根内。
 //! 只读统计跳过链接，不跟随，也不读写文件内容。
 
-use crate::modules::config::home_dir;
+use crate::modules::config::{home_dir, store_dir_at};
 use std::path::{Component, Path, PathBuf};
 
 mod index;
@@ -23,11 +23,15 @@ pub struct StorageRoots {
 }
 
 impl StorageRoots {
-    /// 生产入口：`~/.workbuddy-shift`、`~/.workbuddy`、`~/.workbuddy-ai`。
+    /// 生产入口：`~/.workbuddy-pool`（本应用数据目录，走 `config::store_dir_at`）、
+    /// `~/.workbuddy`、`~/.workbuddy-ai`。
+    ///
+    /// 本应用的存储根必须与其它模块同源：硬编码上游目录名会去清理已废弃的
+    /// `~/.workbuddy-shift`，而真正在用的数据目录（回收站、缓存）反而落在白名单之外。
     pub fn resolve() -> Self {
         let home = home_dir();
         Self {
-            store: home.join(".workbuddy-shift"),
+            store: store_dir_at(&home),
             client_cn: home.join(".workbuddy"),
             client_ai: home.join(".workbuddy-ai"),
         }
@@ -63,12 +67,12 @@ impl StorageRoots {
         }
     }
 
-    /// 回收站根：`~/.workbuddy-shift/trash`。
+    /// 回收站根：`<store>/trash`（`~/.workbuddy-pool/trash`）。
     pub fn trash_root(&self) -> PathBuf {
         self.store.join("trash")
     }
 
-    /// 分类清理前的整库 / 配置备份根：`~/.workbuddy-shift/backups/storage`。
+    /// 分类清理前的整库 / 配置备份根：`<store>/backups/storage`。
     pub fn storage_backup_root(&self) -> PathBuf {
         self.store.join("backups").join("storage")
     }

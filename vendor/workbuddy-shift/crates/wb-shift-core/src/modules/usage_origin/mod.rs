@@ -46,11 +46,13 @@ pub const MAX_ENTRIES: usize = 5_000;
 /// 单会话段数上限：超出降级为单 boundary 并标 `truncated`。
 pub const MAX_SEGMENTS: usize = 64;
 
-/// 工具存储根目录名（`~/.workbuddy-shift`）。
+/// 工具存储根目录名（`~/.workbuddy-pool`）。
 ///
-/// 与 [`config::store_dir`] 同源，这里显式写出来是为了让**注入家目录**的调用方（单测、
-/// 「Token 统计」的 `home` 参数）能算出同一个根，而不是去读进程环境变量。
-pub const STORE_DIR_NAME: &str = ".workbuddy-shift";
+/// 必须与 [`config::store_dir_at`] 返回的目录名一致（BuddyPool 已把本地数据目录从上游
+/// 的 `.workbuddy-shift` 隔离出来）。这里显式写出来是为了让**注入家目录**的调用方（单测、
+/// 「Token 统计」的 `home` 参数）能算出同一个根，而不是去读进程环境变量；真正拼路径时
+/// 统一走 [`config::store_dir_at`]，避免两处字面量再次漂移。
+pub const STORE_DIR_NAME: &str = ".workbuddy-pool";
 
 /// WorkBuddy 国内版的键命名空间。
 pub const NS_WORKBUDDY_CN: &str = "wb:cn";
@@ -77,9 +79,9 @@ pub fn store_root() -> PathBuf {
     config::store_dir()
 }
 
-/// 注入家目录版本的工具存储根：`<home>/.workbuddy-shift`。
+/// 注入家目录版本的工具存储根：`<home>/.workbuddy-pool`（与 [`config::store_dir_at`] 同源）。
 pub fn store_root_at(home: &Path) -> PathBuf {
-    home.join(STORE_DIR_NAME)
+    config::store_dir_at(home)
 }
 
 /// 索引文件路径：`<store_root>/usage-origins.json`。

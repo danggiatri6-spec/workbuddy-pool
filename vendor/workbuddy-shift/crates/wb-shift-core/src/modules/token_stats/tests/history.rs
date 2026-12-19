@@ -283,7 +283,7 @@
     }
 
     fn write_history_keep_deleted(home: &Path, keep: bool) {
-        let path = home.join(".workbuddy-shift");
+        let path = crate::modules::config::store_dir_at(home);
         fs::create_dir_all(&path).expect("create store dir");
         fs::write(
             path.join("token_history.json"),

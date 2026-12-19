@@ -44,7 +44,10 @@ const TARGETS: [(&str, &str); 3] = [
 ];
 
 /// 本应用的数据目录名（与 `config::store_dir()` 一致）。
-const STORE_DIR_NAME: &str = ".workbuddy-shift";
+///
+/// BuddyPool 已把本地数据目录改成 `.workbuddy-pool`（见 `config::store_dir_at`）；
+/// 常量只用于文档与测试断言，拼路径统一走 `config::store_dir_at`。
+const STORE_DIR_NAME: &str = ".workbuddy-pool";
 
 // ---------------------------------------------------------------------------
 // 平台脚本
@@ -244,7 +247,7 @@ struct HookLayout {
 impl HookLayout {
     /// 以 `base` 为「用户主目录」推导全部路径。
     fn under(base: &Path) -> Self {
-        let store = base.join(STORE_DIR_NAME);
+        let store = config::store_dir_at(base);
         Self {
             script: store.join(script_name()),
             events: store.join(EVENTS_FILE_NAME),

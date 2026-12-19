@@ -1786,7 +1786,7 @@ fn scan_roots_for(dir: &Path, marker: &str) -> ScanRoots {
 fn quoted_marker(dir: &Path) -> String {
     format!(
         "'{}'",
-        dir.join(".workbuddy-shift")
+        crate::modules::config::store_dir_at(dir)
             .join("hook.sh")
             .to_string_lossy()
     )

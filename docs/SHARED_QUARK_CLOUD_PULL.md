@@ -33,7 +33,7 @@ PYTHONPATH=backend python -m buddypool.account_watch
 ```
 
 By default it follows Shift's `WB_SHIFT_HOME` override and watches
-`<home>/.workbuddy-shift/accounts.json`; the registry is stored separately at
+`<home>/.workbuddy-pool/accounts.json`; the registry is stored separately at
 `<home>/.buddypool/registry.sqlite3`. Both paths can be overridden with
 `--accounts-file` and `--registry`.
 
