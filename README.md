@@ -18,10 +18,13 @@ See [the Shift integration gate](docs/SHIFT_INTEGRATION_GATE.md) for the pinned 
 2. Safe account switching with session continuity.
 3. Copy, migrate and link conversations with explicit copy-vs-move semantics.
 4. Cross-device project/session export and import.
-5. Incremental synchronization with checkpoints, deduplication, retries and conflict status.
-6. Unified conversation search, source-account attribution and open-original-session routing.
-7. Usage/credit statistics and quota/expiry reminders where reliable provider data is available.
-8. Backup, restore, dry-run, conflict handling and rollback for local data operations.
+5. Cloud durability: sync selected chat/session data to BuddyPool cloud storage, then retrieve it on a WorkBuddy cloud computer without requiring the user's personal PC to stay online.
+6. Incremental synchronization with checkpoints, deduplication, retries and conflict status.
+7. Unified conversation search, source-account attribution and open-original-session routing.
+8. Usage/credit statistics and quota/expiry reminders where reliable provider data is available.
+9. Backup, restore, dry-run, conflict handling and rollback for local data operations.
+
+See [Cloud Computer Sync](docs/CLOUD_COMPUTER_SYNC.md) for the three-part architecture, offline availability boundary, security requirements and acceptance criteria.
 
 ## Safety and integration boundaries
 
@@ -37,9 +40,11 @@ See [the Shift integration gate](docs/SHIFT_INTEGRATION_GATE.md) for the pinned 
 ## Architecture direction
 
 - **Desktop/core:** inherit Shift's Rust workspace and Tauri + React architecture.
+- **Cloud data plane:** encrypted object storage plus transactional metadata, manifests, durable device cursors and resumable/idempotent transfers. It must retain uploaded data independently of the local PC.
+- **WorkBuddy cloud-computer connector:** use a documented provider API/shared mount where available; otherwise run a BuddyPool pull/apply agent inside the cloud computer. An explicit export/import fallback is required if neither is possible.
 - **Migration/recovery:** extend verified Shift flows; consult account-migrate for gaps.
-- **Cloud sync / mobile:** defer until the local-first Shift-derived baseline builds and passes tests. Do not add a parallel backend prematurely.
+- Cloud/mobile implementation follows a compatibility spike and a reproducible Shift-derived local baseline; do not add a speculative parallel account/session engine.
 
 ## Current status
 
-The `integration/shift-baseline` branch contains the pinned-source audit and integration gate. No Shift source files have been imported yet, and no local build/test has been claimed. The next gate is a controlled full-source baseline import with license history preserved, followed by BuddyPool-specific identity changes and reproducible CI.
+The `integration/shift-baseline` branch contains the pinned-source audit and cloud-computer sync requirements. No Shift source files or cloud-sync runtime have been imported/implemented yet, and no local build/test has been claimed. The next gate is a controlled full-source baseline import with license history preserved, followed by the cloud-computer compatibility spike and BuddyPool-specific identity changes.
