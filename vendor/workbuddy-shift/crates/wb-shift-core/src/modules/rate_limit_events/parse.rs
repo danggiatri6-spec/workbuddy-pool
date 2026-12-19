@@ -192,11 +192,12 @@ impl IngestContext<'_> {
     /// 真实运行环境（读真实账号库与真实状态文件）。
     pub(super) fn real() -> IngestContext<'static> {
         let mut source_roots = vec![(home_dir().join(limits::CLI_DATA_DIR), HookSource::Cli)];
-        source_roots.extend(
-            WbVariant::ALL
-                .into_iter()
-                .map(|variant| (variant.data_root(), HookSource::WorkBuddy(variant))),
-        );
+        source_roots.extend(WbVariant::ALL.into_iter().map(|variant| {
+            (
+                crate::modules::config::resolve_workbuddy_data_root(variant),
+                HookSource::WorkBuddy(variant),
+            )
+        }));
         IngestContext {
             events: rate_limit_hook::events_path(),
             state_path: state_path(),

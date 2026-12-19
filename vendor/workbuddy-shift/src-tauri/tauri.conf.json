@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "WorkBuddy Shift",
+  "productName": "WorkBuddy Pool",
   "version": "0.10.8",
-  "identifier": "app.workbuddyshift.desktop",
+  "identifier": "app.workbuddypool.desktop",
   "build": {
     "beforeDevCommand": "pnpm run dev:desktop",
     "devUrl": "http://127.0.0.1:1420",
@@ -40,7 +40,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -65,8 +65,8 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1Q0E1NTU3REZEMDFBQUEKUldTcUd0RGZWMVhLbGMzYklIT3pXaU9rTzJuVXBieXZpWWFRZlpaUVhnUVJEeFZodGRZajVBQ2YK",
       "endpoints": [
-        "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest.json",
-        "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest-{{target}}-{{arch}}.json"
+        "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest.json",
+        "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest-{{target}}-{{arch}}.json"
       ]
     }
   }

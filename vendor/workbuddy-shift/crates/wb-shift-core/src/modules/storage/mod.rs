@@ -57,7 +57,8 @@ pub fn scan(roots: &StorageRoots, variant: WbVariant) -> Value {
 ///
 /// 60 秒缓存的意义是「切页签不重扫」，不能变成「按钮点不动」。
 pub fn scan_with(roots: &StorageRoots, variant: WbVariant, refresh: bool) -> Value {
-    scan_at(roots, variant, &variant.data_root(), refresh)
+    let data_root = crate::modules::config::resolve_workbuddy_data_root(variant);
+    scan_at(roots, variant, &data_root, refresh)
 }
 
 /// 显式给数据根（单测 / 沙箱入口）：与 [`sessions_payload`] 同款参数。

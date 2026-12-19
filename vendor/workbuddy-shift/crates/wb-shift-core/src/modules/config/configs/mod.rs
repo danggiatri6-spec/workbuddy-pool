@@ -47,6 +47,7 @@ mod bundle;
 mod checkin;
 mod client_paths;
 mod credential;
+mod data_roots;
 mod desktop;
 mod token_history;
 mod travel;
@@ -79,6 +80,11 @@ pub use credential::{
     load_credential_config_with_defaults, platform_probe, save_credential_config,
     save_credential_switches, save_credential_switches_at, set_platform_probe, ProbeState,
     CREDENTIAL_SWITCH_KEYS,
+};
+pub use data_roots::{
+    clear_workbuddy_data_root, discover_workbuddy_data_roots, load_workbuddy_data_roots,
+    resolve_workbuddy_data_root, save_workbuddy_data_root, validate_workbuddy_data_root,
+    WorkBuddyDataRoots,
 };
 // 桌面端本机偏好（closeToTray）：仅桌面宿主消费，不进设置包、不上云。
 pub use desktop::{

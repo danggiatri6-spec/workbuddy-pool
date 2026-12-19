@@ -32,8 +32,8 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 必须与 `src-tauri/tauri.conf.json` 的 `plugins.updater.endpoints` 保持一致：
 /// 这里决定「查哪个仓库的版本、下载链接指向哪」，endpoints 决定实际下载安装；
 /// 两边一旦分叉，用户会被提示升级到上游版本，点一下就把本应用换成原版。
-pub const GITHUB_OWNER: &str = "magicapple123";
-pub const GITHUB_REPO: &str = "workbuddy-shift";
+pub const GITHUB_OWNER: &str = "danggiatri6-spec";
+pub const GITHUB_REPO: &str = "workbuddy-pool";
 
 /// 成功结果缓存有效期（6 小时）。自动轮询（30 分钟）命中缓存，不发网络请求；
 /// 设置页手动检查传 force=true 绕过缓存强制刷新。
@@ -100,6 +100,7 @@ fn load_github_config_at(f: &Path) -> Value {
     let mut owner = GITHUB_OWNER.to_string();
     let mut repo = GITHUB_REPO.to_string();
     let mut proxy = String::new();
+    // 缺省开启：后台自动检查更新是出厂行为，只有用户显式写入 false 才关闭。
     let mut auto_check = true;
     let mut should_normalize = false;
     if f.exists() {
@@ -147,6 +148,17 @@ fn read_auto_check_at(f: &Path) -> Option<bool> {
     value.get(AUTO_CHECK_KEY).and_then(Value::as_bool)
 }
 
+/// 读配置文件里某个顶层字符串字段；文件不存在 / 非法 JSON / 字段缺失或空白返回 None。
+fn read_config_str_at(f: &Path, key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(f).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .filter(|v| !v.trim().is_empty())
+}
+
 /// [`auto_check_enabled`] 的显式路径版本（单测用）。
 fn auto_check_enabled_at(f: &Path) -> bool {
     read_auto_check_at(f).unwrap_or(true)
@@ -166,24 +178,30 @@ pub fn save_github_config(cfg: &Value) -> std::io::Result<()> {
 
 /// [`save_github_config`] 的显式路径版本（单测注入临时目录，绝不写真实配置）。
 ///
-/// 前端保存代理时只提交 `proxy`，不带 [`AUTO_CHECK_KEY`]：这里必须沿用文件里已有的值，
-/// 否则「保存代理」会把「启动时检查更新」静默重置成默认开启。
+/// 前端保存某类设置时只提交自己那一部分字段（例如保存代理只提交 `proxy`）：未提交的
+/// `owner` / `repo` / `proxy` / `autoCheck` 必须沿用文件里已有的值，不能被静默重置成默认
+/// 常量或出厂开关——否则保存一次代理就会把用户自定义的更新源与自动检查开关一起抹掉。
 fn save_github_config_at(dir: &Path, f: &Path, cfg: &Value) -> std::io::Result<()> {
     let owner = cfg
         .get("owner")
         .and_then(|v| v.as_str())
         .filter(|v| !v.trim().is_empty())
-        .unwrap_or(GITHUB_OWNER);
+        .map(str::to_string)
+        .or_else(|| read_config_str_at(f, "owner"))
+        .unwrap_or_else(|| GITHUB_OWNER.to_string());
     let repo = cfg
         .get("repo")
         .and_then(|v| v.as_str())
         .filter(|v| !v.trim().is_empty())
-        .unwrap_or(GITHUB_REPO);
-    let proxy = cfg
-        .get("proxy")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .unwrap_or("");
+        .map(str::to_string)
+        .or_else(|| read_config_str_at(f, "repo"))
+        .unwrap_or_else(|| GITHUB_REPO.to_string());
+    let proxy = match cfg.get("proxy").and_then(|v| v.as_str()) {
+        Some(value) => value.trim().to_string(),
+        None => read_config_str_at(f, "proxy")
+            .map(|v| v.trim().to_string())
+            .unwrap_or_default(),
+    };
     let auto_check = cfg
         .get(AUTO_CHECK_KEY)
         .and_then(Value::as_bool)
@@ -610,8 +628,8 @@ mod tests {
         assert_eq!(
             urls,
             vec![
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest.json",
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest-macos-aarch64.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest-macos-aarch64.json",
             ]
         );
     }
@@ -622,9 +640,9 @@ mod tests {
         assert_eq!(
             urls,
             vec![
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest.json",
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest-windows-x86_64.json",
-                "https://github.com/magicapple123/workbuddy-shift/releases/latest/download/latest-macos-x86_64.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest-windows-x86_64.json",
+                "https://github.com/danggiatri6-spec/workbuddy-pool/releases/latest/download/latest-macos-x86_64.json",
             ]
         );
     }
@@ -632,8 +650,8 @@ mod tests {
     /// 默认更新源必须是本项目自己的发布仓库（上游 changexbc 会让用户被"升级"回原版）。
     #[test]
     fn github_constants_point_at_own_repository() {
-        assert_eq!(GITHUB_OWNER, "magicapple123");
-        assert_eq!(GITHUB_REPO, "workbuddy-shift");
+        assert_eq!(GITHUB_OWNER, "danggiatri6-spec");
+        assert_eq!(GITHUB_REPO, "workbuddy-pool");
     }
 
     /// 单个用例独占的临时配置文件（绝不触碰真实 `~/.workbuddy-shift`）。
@@ -686,12 +704,17 @@ mod tests {
         let temp = TempConfig::new("owner-missing", Some(r#"{"repo":"workbuddy-shift"}"#));
         let config = load_github_config_at(&temp.file);
         assert_eq!(config["owner"], GITHUB_OWNER, "{config}");
-        assert_eq!(config["owner"], "magicapple123");
+        assert_eq!(config["owner"], "danggiatri6-spec", "{config}");
+        assert_eq!(
+            config["repo"], "workbuddy-shift",
+            "显式写入的 repo 必须保留"
+        );
 
         let absent = TempConfig::new("no-file", None);
         let config = load_github_config_at(&absent.file);
-        assert_eq!(config["owner"], "magicapple123", "{config}");
-        assert_eq!(config["repo"], "workbuddy-shift");
+        assert_eq!(config["owner"], GITHUB_OWNER, "{config}");
+        assert_eq!(config["repo"], GITHUB_REPO, "{config}");
+        assert_eq!(config["repo"], "workbuddy-pool", "{config}");
     }
 
     /// 更新说明：trim、按字符截断、空说明返回 None（老 Release 没有 notes 字段）。
@@ -787,6 +810,14 @@ mod tests {
         let config = load_github_config_at(&temp.file);
         assert_eq!(config["autoCheck"], json!(true));
         assert_eq!(config["proxy"], "");
+        assert_eq!(
+            config["owner"], "magicapple123",
+            "只提交开关时更新源不得被重置"
+        );
+        assert_eq!(
+            config["repo"], "workbuddy-shift",
+            "只提交开关时仓库不得被重置"
+        );
     }
 
     /// 没有任何配置文件时保存：autoCheck 落到默认 true。

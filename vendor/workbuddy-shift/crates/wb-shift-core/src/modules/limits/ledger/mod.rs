@@ -132,7 +132,7 @@ impl ScanRoots {
     fn real() -> Self {
         let mut hook_sources = Vec::new();
         for variant in WbVariant::ALL {
-            let root = variant.data_root();
+            let root = crate::modules::config::resolve_workbuddy_data_root(variant);
             hook_sources.push((
                 ScanSource::WorkBuddy(variant),
                 root.clone(),

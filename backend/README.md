@@ -51,3 +51,45 @@ It samples at most 100 records / 2 MB by default and reports key paths and
 value types, not values. Sensitive-looking field names (message/content/text,
 auth/token/secret, etc.) are redacted. This is a schema discovery aid only;
 it does not yet decode or import actual WorkBuddy conversations.
+
+
+## Shared Quark account and cloud pull queue
+
+`buddypool.quark_registry.SharedQuarkRegistry` records one shared Quark identity
+for all WorkBuddy accounts, gives each account an independent opaque backup
+namespace, and queues a cloud pull when a new account is registered. It stores
+no Quark credentials and does not call Quark or WorkBuddy cloud-computer APIs.
+See [the shared Quark workflow](../docs/SHARED_QUARK_CLOUD_PULL.md).
+
+## Snapshot package verification
+
+`buddypool.snapshot_package` validates versioned manifests, account namespace,
+safe relative paths, content sizes and SHA-256 chunks. It can stage verified
+files into a new directory without overwriting an existing WorkBuddy profile.
+It is not a Quark downloader or a profile importer. See
+[the snapshot package format](../docs/SNAPSHOT_PACKAGE_FORMAT.md).
+
+
+## Automatic account-index reconciliation
+
+`buddypool.account_reconciler.reconcile_accounts_file` reads the account index
+path supplied by the local agent, extracts stable `id` fields only, and
+idempotently registers newly discovered accounts. It does not persist UIDs,
+tokens, or other account profile fields. The agent should call it at startup
+and periodically (or after a supported account-change notification) so newly
+added WorkBuddy accounts are queued without another Quark login.
+
+
+## Automatic account discovery
+
+Run `PYTHONPATH=backend python -m buddypool.account_watch` as a background process beside the Shift data directory. It auto-detects the Shift store from `WB_SHIFT_HOME` or the user home directory, and stores its registry under `.buddypool/`. It re-reads and reconciles the account index every five seconds by default. A newly discovered account is bound to the one shared Quark identity and gets a queued cloud-pull job. The watcher does not perform the Quark download or cloud-computer restore itself.
+
+
+## Cloud pull worker
+
+`buddypool.cloud_pull_worker.CloudPullWorker` atomically claims queued jobs,
+downloads through an injected provider adapter, validates/stages the package,
+and invokes an injected cloud-profile restorer. Both adapters are interfaces
+only at this stage; no production Quark API or WorkBuddy cloud-computer adapter
+is wired in. Every WorkBuddy account must have an explicit cloud profile ID
+mapping; the worker will not guess a destination.

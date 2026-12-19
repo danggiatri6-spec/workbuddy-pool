@@ -225,8 +225,14 @@ impl LegacyImportContext {
         use crate::modules::variant::WbVariant;
         let legacy_root = default_legacy_root(&store.store_root);
         let data_roots = vec![
-            (WbVariant::Cn, WbVariant::Cn.data_root()),
-            (WbVariant::Ai, WbVariant::Ai.data_root()),
+            (
+                WbVariant::Cn,
+                crate::modules::config::resolve_workbuddy_data_root(WbVariant::Cn),
+            ),
+            (
+                WbVariant::Ai,
+                crate::modules::config::resolve_workbuddy_data_root(WbVariant::Ai),
+            ),
         ];
         Self {
             store,

@@ -39,7 +39,11 @@ pub(crate) async fn api_storage_sessions(
     let variant = WbVariant::parse(request.variant.as_deref());
     let result = tokio::task::spawn_blocking(move || {
         let roots = StorageRoots::resolve();
-        storage::sessions_payload(&roots, variant, &variant.data_root())
+        storage::sessions_payload(
+            &roots,
+            variant,
+            &wb_shift_core::modules::config::resolve_workbuddy_data_root(variant),
+        )
     })
     .await;
     match result {
@@ -75,7 +79,11 @@ pub(crate) async fn api_storage_clean(
 pub(crate) async fn api_storage_trash(RawQuery(query): RawQuery) -> Response {
     let variant = query_variant(query.as_deref());
     let result = tokio::task::spawn_blocking(move || {
-        storage::trash_payload(&StorageRoots::resolve(), variant, &variant.data_root())
+        storage::trash_payload(
+            &StorageRoots::resolve(),
+            variant,
+            &wb_shift_core::modules::config::resolve_workbuddy_data_root(variant),
+        )
     })
     .await;
     match result {
@@ -163,7 +171,12 @@ pub(crate) async fn api_storage_revalidate(
     let targets = request.targets;
     let result = tokio::task::spawn_blocking(move || {
         let roots = StorageRoots::resolve();
-        storage::revalidate(&roots, variant, &variant.data_root(), &targets)
+        storage::revalidate(
+            &roots,
+            variant,
+            &wb_shift_core::modules::config::resolve_workbuddy_data_root(variant),
+            &targets,
+        )
     })
     .await;
     match result {

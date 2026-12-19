@@ -30,6 +30,7 @@ mod switch;
 mod system;
 mod update;
 mod webview;
+mod workbuddy_data_roots;
 mod workbuddy_projects;
 
 pub use accounts::*;
@@ -54,6 +55,7 @@ pub(crate) use system::relaunch_app_inner;
 pub use system::*;
 pub use update::*;
 pub use webview::*;
+pub use workbuddy_data_roots::*;
 pub use workbuddy_projects::*;
 
 /// 序列化字段必须与前端 `AppStatus`（src/lib/types/account.ts）及 webui

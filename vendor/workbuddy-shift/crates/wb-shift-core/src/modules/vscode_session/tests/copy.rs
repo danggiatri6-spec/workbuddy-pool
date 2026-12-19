@@ -190,11 +190,9 @@
         let fixture = Fixture::new("origin-index");
         seed_source(&fixture);
         // 生产侧备份根就是 `<工具存储根>/backups/<backup_kind>/<utc_iso>`。
-        let store = fixture
-            .root
-            .parent()
-            .expect("fixture base")
-            .join(".workbuddy-shift");
+        let store = crate::modules::usage_origin::store_root_at(
+            fixture.root.parent().expect("fixture base"),
+        );
         let backup = store
             .join("backups")
             .join(VSCODE_STORE.backup_kind)
@@ -483,11 +481,9 @@
         seed_source(&fixture);
         seed_target_index(&fixture);
         // 生产侧的 kind 根（`<工具存储根>/backups/<backup_kind>`）：两次操作都在它下面建目录。
-        let kind_root = fixture
-            .root
-            .parent()
-            .expect("fixture base")
-            .join(".workbuddy-shift")
+        let kind_root = crate::modules::usage_origin::store_root_at(
+            fixture.root.parent().expect("fixture base"),
+        )
             .join("backups")
             .join(VSCODE_STORE.backup_kind);
         let items = vec![CopyItem {

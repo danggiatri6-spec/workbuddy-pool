@@ -337,7 +337,8 @@
     #[test]
     fn events_path_lives_in_the_store_directory() {
         assert!(events_path().ends_with(EVENTS_FILE_NAME));
-        assert!(events_path().to_string_lossy().contains(STORE_DIR_NAME));
+        // 事件文件必须落在本应用统一的数据目录（`~/.workbuddy-pool`）里，而不是上游旧目录。
+        assert!(events_path().starts_with(crate::modules::config::store_dir()));
     }
 
     /// 卸载必须连「指向上一代目录的条目」一起摘掉。

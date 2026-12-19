@@ -46,9 +46,13 @@ pub struct SessionPaths {
 
 impl SessionPaths {
     pub fn for_variant(variant: WbVariant) -> Self {
+        // The user-selected per-variant root is the single source for all session operations
+        // (listing, copy, sync and snapshot), not merely an export-time override.
+        // Fail-closed behaviour lives in `resolve_workbuddy_data_root`.
+        let data_root = crate::modules::config::resolve_workbuddy_data_root(variant);
         Self {
             store_root: store_dir(),
-            data_root: variant.data_root(),
+            data_root,
             auth_file: variant.auth_file_path(),
             link_namespace: LinkNamespace::WorkBuddy,
         }
@@ -210,7 +214,7 @@ impl SessionPaths {
 
 /// 客户端数据根下的会话数据库（按档位取根）。
 pub fn workbuddy_db_path(variant: WbVariant) -> PathBuf {
-    variant.data_root().join("workbuddy.db")
+    crate::modules::config::resolve_workbuddy_data_root(variant).join("workbuddy.db")
 }
 
 /// 映射库文件名解析：`edge-sync-mapping.db` 记 0，`edge-sync-mapping-vN.db` 记 N

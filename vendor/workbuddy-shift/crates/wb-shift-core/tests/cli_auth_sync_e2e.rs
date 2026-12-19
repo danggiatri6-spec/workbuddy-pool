@@ -6,7 +6,7 @@
 //!    刷新后的同步必须能纠正它，否则横幅永远消不掉。
 //!
 //! 隔离方式：把 `WB_SHIFT_HOME` 指向临时目录（见 `config::HOME_ENV_VAR`），
-//! 使 `~/.workbuddy-shift`、`~/.codebuddy`、`~/.codebuddy-rotate` 全部落在沙箱内。
+//! 使 `~/.workbuddy-pool`、`~/.codebuddy`、`~/.codebuddy-rotate` 全部落在沙箱内。
 //! **全程不触碰真实账号与 CLI 配置。**
 //!
 //! 整个文件只在 Windows 上编译：被测的 `sync_windows_env_for_account` 与 `status()`
@@ -30,7 +30,7 @@ impl Sandbox {
         let root =
             std::env::temp_dir().join(format!("workbuddy-shift-e2e-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for dir in [".workbuddy-shift", ".codebuddy", ".codebuddy-rotate"] {
+        for dir in [".workbuddy-pool", ".codebuddy", ".codebuddy-rotate"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
         Self { root }
@@ -50,7 +50,7 @@ impl Sandbox {
 
     /// 把账号库的 mtime 设为距今 `seconds_ago` 秒。
     fn age_accounts(&self, seconds_ago: u64) {
-        let path = self.root.join(".workbuddy-shift/accounts.json");
+        let path = self.root.join(".workbuddy-pool/accounts.json");
         let target = std::time::SystemTime::now() - std::time::Duration::from_secs(seconds_ago);
         let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
         file.set_modified(target).unwrap();
@@ -119,7 +119,7 @@ const STATE_POINTS_TO_A: &str = r#"{"active": 0, "activeAccountId": "acct-a"}"#;
 #[cfg(windows)]
 fn freshly_refreshed_store_reports_sync_in_progress_not_pending() {
     let sandbox = Sandbox::new("fresh");
-    sandbox.write(".workbuddy-shift/accounts.json", ACCOUNTS_A_AND_B);
+    sandbox.write(".workbuddy-pool/accounts.json", ACCOUNTS_A_AND_B);
     sandbox.write(".codebuddy-rotate/state.json", STATE_POINTS_TO_A);
     // settings 里放一个账号库中不存在的旧 token —— 复现保活刷新的中间态。
     sandbox.write(
@@ -146,7 +146,7 @@ fn freshly_refreshed_store_reports_sync_in_progress_not_pending() {
 #[cfg(windows)]
 fn long_stale_store_still_reports_sync_pending() {
     let sandbox = Sandbox::new("stale");
-    sandbox.write(".workbuddy-shift/accounts.json", ACCOUNTS_A_AND_B);
+    sandbox.write(".workbuddy-pool/accounts.json", ACCOUNTS_A_AND_B);
     sandbox.write(".codebuddy-rotate/state.json", STATE_POINTS_TO_A);
     sandbox.write(
         ".codebuddy/settings.json",
@@ -173,7 +173,7 @@ fn long_stale_store_still_reports_sync_pending() {
 #[cfg(windows)]
 fn consistent_token_reports_no_sync_state() {
     let sandbox = Sandbox::new("consistent");
-    sandbox.write(".workbuddy-shift/accounts.json", ACCOUNTS_A_AND_B);
+    sandbox.write(".workbuddy-pool/accounts.json", ACCOUNTS_A_AND_B);
     sandbox.write(".codebuddy-rotate/state.json", STATE_POINTS_TO_A);
     sandbox.write(
         ".codebuddy/settings.json",
@@ -210,7 +210,7 @@ fn consistent_token_reports_no_sync_state() {
 fn orphaned_settings_token_is_healed_by_sync() {
     let sandbox = Sandbox::new("orphan-heal");
     sandbox.write(
-        ".workbuddy-shift/accounts.json",
+        ".workbuddy-pool/accounts.json",
         r#"[
   {"id": "acct-a", "access_token": "NEW_TOKEN_A", "refresh_token": "rt-a", "variant": "cn"},
   {"id": "acct-b", "access_token": "TOKEN_B", "refresh_token": "rt-b", "variant": "cn"}
@@ -251,7 +251,7 @@ fn orphaned_settings_token_is_healed_by_sync() {
 fn sync_must_not_clobber_another_accounts_token() {
     let sandbox = Sandbox::new("no-clobber");
     sandbox.write(
-        ".workbuddy-shift/accounts.json",
+        ".workbuddy-pool/accounts.json",
         r#"[
   {"id": "acct-a", "access_token": "NEW_TOKEN_A", "refresh_token": "rt-a", "variant": "cn"},
   {"id": "acct-b", "access_token": "TOKEN_B", "refresh_token": "rt-b", "variant": "cn"}

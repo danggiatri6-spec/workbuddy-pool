@@ -72,13 +72,13 @@ describe("SettingsToc 目录项渲染", () => {
    * 2026-12-09 / T08-T10：新增独立的「续期主机与只读」卡（设备角色是账号维度的前提，
    * 不属于任何已有卡的主题），因此 18 → 19。
    */
-  it("目录恰好 19 项，每项文字非空，且与顶层节标题逐一对齐", () => {
+  it("目录恰好 20 项，每项文字非空，且与顶层节标题逐一对齐", () => {
     const sections = visibleSettingsSections();
     const groups = groupSettingsSections(sections);
     const nav = navOf(renderToc(groups));
     const buttons = buttonsOf(nav);
 
-    expect(buttons).toHaveLength(19);
+    expect(buttons).toHaveLength(20);
 
     // 顺序 = 分组顺序（`SETTINGS_GROUPS`）内的注册表顺序，不是注册表整体顺序：
     // 「外观与交互」属「通用」，在页面上第一组出现，所以目录里也排第一。
@@ -125,9 +125,8 @@ describe("SettingsToc 目录项渲染", () => {
     const nav = navOf(renderToc(groups));
     const texts = buttonsOf(nav).map(textOf);
 
-    // 数量仍是 19（issue #74 新增「客户端路径」、R14 T24 新增「请求节奏」、
-    // T08-T10 新增「续期主机与只读」后）：两个坏节与那个坏组都被过滤掉了。
-    expect(texts).toHaveLength(19);
+    // 数量仍是 20（新增「WorkBuddy 数据目录」后，包含「客户端路径」「请求节奏」「续期主机与只读」）：两个坏节与那个坏组都被过滤掉了。
+    expect(texts).toHaveLength(20);
     // 没有任何一项是空文字或纯空白。
     for (const text of texts) expect(text.trim()).not.toBe("");
     // 整组被过滤空时，组标题也不渲染（否则会留下一个只有组名的空分区）。
