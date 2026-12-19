@@ -1,0 +1,89 @@
+# BuddyPool encrypted archive envelope v1
+
+Status: implementation contract only. No production cryptographic implementation is implied by this document.
+
+## Design decision
+
+The archive payload is encrypted before it reaches a storage provider. Baidu, Quark, and WorkBuddy cloud-task code must treat the result as opaque bytes. Use a maintained cryptographic library; do not implement primitives, nonce generation, KDFs, or authenticated framing in BuddyPool.
+
+For large archives, use libsodium `crypto_secretstream_xchacha20poly1305` (or an equivalently reviewed streaming AEAD API) rather than buffering the complete archive in memory. The stream header is public and is not a secret. The final authenticated tag is mandatory; EOF without a valid final tag is corruption.
+
+## Envelope layout
+
+The binary envelope is:
+
+```
+magic[8]       = "BPOOLENC"
+version[u16be] = 1
+header_len[u32be]
+header         = canonical UTF-8 JSON (bounded, max 16 KiB)
+ciphertext     = secretstream frames, including required FINAL tag
+```
+
+The JSON header contains only:
+- `suite`: `XChaCha20-Poly1305-SECRETSTREAM`
+- `key_wrap`: `recovery-secret-v1` or `device-key-v1`
+- `kdf`: `argon2id13` for recovery-secret mode
+- `kdf_salt`: base64url, exactly 16 random bytes
+- `kdf_ops`, `kdf_mem_bytes`: explicit bounded Argon2id parameters
+- `wrapped_dek_nonce`: base64url, exactly 24 random bytes
+- `wrapped_dek`: base64url authenticated ciphertext of a fresh random 32-byte DEK
+- `stream_header`: base64url secretstream header
+- `snapshot_id`: UUIDv7 copied from the authenticated manifest identity
+- `created_at`: UTC timestamp
+
+Reject unknown versions, unknown suites, duplicate JSON keys, oversized headers, invalid base64url, unsupported KDF parameters, and trailing bytes after the FINAL frame. Parsing must be strict and bounded before allocation.
+
+## Key derivation and wrapping
+
+For `recovery-secret-v1`:
+1. Generate a fresh 16-byte salt using the OS CSPRNG.
+2. Derive a 32-byte wrapping key with Argon2id v1.3 using the stored parameters.
+3. Parameters must meet the current reviewed security baseline and configured resource ceiling; fail closed if they exceed device policy. Do not silently downgrade.
+4. Generate a fresh 24-byte nonce and wrap the random DEK with XChaCha20-Poly1305 AEAD.
+5. Bind immutable envelope identity as associated data: magic, version, suite, snapshot_id, and created_at.
+6. Zeroize derived keys and DEK buffers when practical.
+
+The recovery secret is user-controlled and must be shown only at setup/recovery time. Never derive keys from a WorkBuddy password, provider password, OAuth token, or account identifier. Do not store the recovery secret or derived wrapping key in the archive, logs, database, cloud task artifacts, or provider metadata.
+
+For `device-key-v1`, wrap the DEK with a key held in the operating-system credential store. This mode is device-bound and MUST be labeled non-portable; it cannot satisfy restore-on-another-device unless the user separately exports a recovery-capable copy.
+
+## Associated data and integrity
+
+- The wrapped DEK authentication must bind envelope version, suite, snapshot ID, and creation time.
+- The encrypted plaintext is the deterministic ZIP-compatible archive described in ARCHIVE_V1_CONTRACT.md.
+- After decrypting to a private staging area, verify the manifest authentication and every listed entry's exact length and SHA-256 before any restore write.
+- Never trust filenames, sizes, crypto parameters, or snapshot IDs until authenticated.
+- Wrong secret, modified header, modified ciphertext, missing FINAL tag, truncated stream, or altered manifest must fail closed with no destination mutation.
+
+## Streaming and resource limits
+
+- Read and write with bounded buffers; never load the full archive into RAM.
+- Enforce a configured maximum header size, total plaintext size, entry count, per-entry size, compression ratio, and nesting depth.
+- Write decrypted bytes only to a newly created private staging directory; reject symlinks and pre-existing output paths.
+- Remove incomplete staging output on failure.
+- Do not expose partial plaintext to the UI or cloud provider.
+- Provider upload completion is not archive verification; perform remote read-back and envelope authentication when the provider supports download.
+
+## Compatibility and recovery
+
+- The archive is self-describing. A future reader may support old versions, but must never reinterpret v1 fields.
+- A password change for WorkBuddy or a cloud-drive account must not affect archive decryption.
+- Loss of the recovery secret means loss of access to recovery-secret encrypted archives. There is no server-side reset or escrow.
+- Recovery UX must require the user to confirm the destination account and show a metadata-only preview before applying.
+- The application must never delete or overwrite the source archive during restore.
+
+## Required crypto test vectors and negative tests
+
+The implementation PR must include deterministic test vectors generated by the selected crypto library, covering:
+- successful wrap/unwrap and stream encrypt/decrypt;
+- wrong recovery secret;
+- tampered associated data, wrapped DEK, stream header, middle frame, and final frame;
+- missing FINAL tag and truncation at every frame boundary;
+- unsupported version/suite/KDF and out-of-policy KDF resource requests;
+- duplicate JSON keys, oversized header, invalid base64url, and trailing bytes;
+- plaintext hash/length mismatch after successful decryption;
+- interrupted streaming leaves no visible partial archive;
+- two snapshots use independently generated DEKs and salts.
+
+Tests must assert that every failure leaves the restore destination unchanged. Do not add hand-written cryptographic test vectors that bypass the library's real implementation.
