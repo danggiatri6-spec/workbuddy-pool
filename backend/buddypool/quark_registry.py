@@ -27,6 +27,16 @@ class AccountBinding:
 
 
 @dataclass(frozen=True)
+class SharedSessionRecord:
+    record_id: str
+    owner_account_id: str
+    source_session_id: str
+    title: str
+    content_ref: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
 class PullJob:
     job_id: int
     workbuddy_account_id: str
@@ -85,6 +95,18 @@ class SharedQuarkRegistry:
                 );
                 CREATE INDEX IF NOT EXISTS idx_cloud_pull_jobs_status
                     ON cloud_pull_jobs(status, job_id);
+                CREATE TABLE IF NOT EXISTS shared_session_index (
+                    record_id TEXT PRIMARY KEY,
+                    owner_account_id TEXT NOT NULL
+                        REFERENCES workbuddy_account_bindings(workbuddy_account_id),
+                    source_session_id TEXT NOT NULL,
+                    title TEXT NOT NULL DEFAULT '',
+                    content_ref TEXT NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(owner_account_id, source_session_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_shared_session_owner
+                    ON shared_session_index(owner_account_id, updated_at);
             """)
 
     @staticmethod
@@ -242,6 +264,102 @@ class SharedQuarkRegistry:
             if binding.workbuddy_account_id == owner:
                 return binding
         raise KeyError(f"Unknown WorkBuddy account: {owner}")
+
+    def upsert_shared_session(
+        self, owner_account_id: str, source_session_id: str,
+        title: str, content_ref: str,
+    ) -> SharedSessionRecord:
+        """Index a session for the shared pool while preserving its source owner.
+
+        Conversation payloads stay in encrypted blob storage; this table stores
+        only searchable attribution metadata and an opaque content reference.
+        """
+        owner = self._require_id(owner_account_id, "owner_account_id")
+        source_id = self._require_id(source_session_id, "source_session_id")
+        if not isinstance(title, str) or len(title) > 1024:
+            raise ValueError("title must be a string of at most 1024 characters")
+        if not isinstance(content_ref, str) or not content_ref.strip() or len(content_ref) > 2048:
+            raise ValueError("content_ref must be a non-empty string of at most 2048 characters")
+        record_id = uuid.uuid4().hex
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if not conn.execute(
+                "SELECT 1 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?",
+                (owner,),
+            ).fetchone():
+                raise KeyError(f"Unknown WorkBuddy account: {owner}")
+            conn.execute("""
+                INSERT INTO shared_session_index
+                    (record_id, owner_account_id, source_session_id, title, content_ref)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(owner_account_id, source_session_id) DO UPDATE SET
+                    title = excluded.title,
+                    content_ref = excluded.content_ref,
+                    updated_at = CURRENT_TIMESTAMP
+            """, (record_id, owner, source_id, title, content_ref))
+            row = conn.execute("""
+                SELECT record_id, owner_account_id, source_session_id, title,
+                       content_ref, updated_at
+                FROM shared_session_index
+                WHERE owner_account_id = ? AND source_session_id = ?
+            """, (owner, source_id)).fetchone()
+        return SharedSessionRecord(
+            row["record_id"], row["owner_account_id"], row["source_session_id"],
+            row["title"], row["content_ref"], row["updated_at"],
+        )
+
+    def list_accessible_sessions(
+        self, requesting_account_id: str, owner_account_id: Optional[str] = None,
+    ) -> list[SharedSessionRecord]:
+        """List shared sessions for any registered requester, optionally by owner."""
+        requester = self._require_id(requesting_account_id, "requesting_account_id")
+        owner = self._require_id(owner_account_id, "owner_account_id") if owner_account_id else None
+        with self._connect() as conn:
+            if not conn.execute(
+                "SELECT 1 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?",
+                (requester,),
+            ).fetchone():
+                raise KeyError(f"Unknown WorkBuddy account: {requester}")
+            query = """
+                SELECT record_id, owner_account_id, source_session_id, title,
+                       content_ref, updated_at
+                FROM shared_session_index
+            """
+            if owner:
+                rows = conn.execute(
+                    query + " WHERE owner_account_id = ? ORDER BY updated_at DESC",
+                    (owner,),
+                ).fetchall()
+            else:
+                rows = conn.execute(query + " ORDER BY updated_at DESC").fetchall()
+        return [SharedSessionRecord(
+            row["record_id"], row["owner_account_id"], row["source_session_id"],
+            row["title"], row["content_ref"], row["updated_at"],
+        ) for row in rows]
+
+    def get_accessible_session(
+        self, requesting_account_id: str, record_id: str,
+    ) -> SharedSessionRecord:
+        """Read a session index entry regardless of which account owns it."""
+        requester = self._require_id(requesting_account_id, "requesting_account_id")
+        identifier = self._require_id(record_id, "record_id")
+        with self._connect() as conn:
+            if not conn.execute(
+                "SELECT 1 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?",
+                (requester,),
+            ).fetchone():
+                raise KeyError(f"Unknown WorkBuddy account: {requester}")
+            row = conn.execute("""
+                SELECT record_id, owner_account_id, source_session_id, title,
+                       content_ref, updated_at
+                FROM shared_session_index WHERE record_id = ?
+            """, (identifier,)).fetchone()
+        if not row:
+            raise KeyError(f"Unknown shared session: {identifier}")
+        return SharedSessionRecord(
+            row["record_id"], row["owner_account_id"], row["source_session_id"],
+            row["title"], row["content_ref"], row["updated_at"],
+        )
 
     def list_bindings(self) -> list[AccountBinding]:
         with self._connect() as conn:
