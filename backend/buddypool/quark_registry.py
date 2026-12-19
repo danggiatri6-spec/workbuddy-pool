@@ -440,8 +440,9 @@ class SharedQuarkRegistry:
         if not row:
             raise KeyError(f"Unknown shared session revision: {revision_id}")
         return SharedSessionRevision(
-            row["revision_id"], row["record_id"], row["title"],
-            row["content_ref"], row["updated_at"], row["archived_at"],
+            row["revision_id"], row["record_id"], row["owner_account_id"],
+            row["source_session_id"], row["title"], row["content_ref"],
+            row["updated_at"], row["archived_at"],
         )
 
     def get_accessible_session(
