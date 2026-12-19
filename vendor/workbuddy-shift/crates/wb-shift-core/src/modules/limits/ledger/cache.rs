@@ -128,7 +128,7 @@ pub(crate) fn scan_sources(scope: ScanScope) -> Vec<Resolved> {
             continue;
         }
         let events = collect_events(
-            &variant.data_root().join(LOG_DIR_NAME),
+            &crate::modules::config::resolve_workbuddy_data_root(variant).join(LOG_DIR_NAME),
             LogFormat::WorkBuddy,
             AuthMarker::None,
         );

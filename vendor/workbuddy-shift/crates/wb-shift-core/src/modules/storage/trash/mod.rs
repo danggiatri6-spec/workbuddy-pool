@@ -305,9 +305,10 @@ fn restore_row(roots: &StorageRoots, snapshot: &Value) -> Result<(), String> {
                 .get("variant")
                 .and_then(Value::as_str)
                 .unwrap_or("cn");
-            crate::modules::variant::WbVariant::parse(Some(variant_text))
-                .data_root()
-                .join("workbuddy.db")
+            crate::modules::config::resolve_workbuddy_data_root(
+                crate::modules::variant::WbVariant::parse(Some(variant_text)),
+            )
+            .join("workbuddy.db")
         }
     };
     if !db.is_file() {

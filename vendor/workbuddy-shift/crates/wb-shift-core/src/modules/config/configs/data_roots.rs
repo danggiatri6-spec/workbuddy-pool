@@ -39,13 +39,68 @@ fn config_file() -> PathBuf {
 }
 
 pub fn load_workbuddy_data_roots() -> Result<WorkBuddyDataRoots, String> {
-    let path = config_file();
+    load_workbuddy_data_roots_at(&config_file())
+}
+
+fn load_workbuddy_data_roots_at(path: &Path) -> Result<WorkBuddyDataRoots, String> {
     if !path.exists() {
         return Ok(WorkBuddyDataRoots::default());
     }
     let raw =
         fs::read_to_string(path).map_err(|e| format!("读取 WorkBuddy 数据目录配置失败：{e}"))?;
     serde_json::from_str(&raw).map_err(|e| format!("解析 WorkBuddy 数据目录配置失败：{e}"))
+}
+
+/// Effective WorkBuddy data root used by every production path for `variant`.
+///
+/// - A saved per-variant preference (validated when saved) always wins over the default.
+/// - No saved preference -> the variant's default root (`~/.workbuddy` / `~/.workbuddy-ai`).
+/// - Saved config exists but cannot be read or parsed -> **fail closed**: return a
+///   deliberately unavailable sentinel path under the tool store, so callers cannot
+///   silently read or mutate the default account's installation while the user's real
+///   preference is unknown.
+///
+/// Every module that touches WorkBuddy client data (session paths, storage scan/clean,
+/// limits, rate-limit events, settings sync, diagnostics, snapshot export) must call this
+/// resolver instead of `WbVariant::data_root()` so a saved custom root takes effect everywhere.
+pub fn resolve_workbuddy_data_root(variant: WbVariant) -> PathBuf {
+    resolve_workbuddy_data_root_at(&super::super::paths::home_dir(), variant)
+}
+
+/// Home-injectable form of [`resolve_workbuddy_data_root`] (sandbox / unit tests).
+///
+/// The config file lives at `<home>/.workbuddy-pool/workbuddy_data_roots.json`; a saved
+/// value is only trusted if it is absolute (the save path already canonicalizes and
+/// validates the layout). Relative/garbage entries are rejected as a config error and
+/// fall into the fail-closed sentinel below.
+pub fn resolve_workbuddy_data_root_at(home: &Path, variant: WbVariant) -> PathBuf {
+    let file = super::super::paths::store_dir_at(home).join(FILE_NAME);
+    let resolved = load_workbuddy_data_roots_at(&file).and_then(|roots| {
+        // 整个配置一起校验：任一档位写了非绝对路径都视为配置损坏，两档都 fail-closed，
+        // 而不是「坏的那档降级、另一档继续读默认目录」。
+        for (name, value) in [("cn", roots.cn.as_deref()), ("ai", roots.ai.as_deref())] {
+            if let Some(text) = value {
+                if !Path::new(text).is_absolute() {
+                    return Err(format!(
+                        "WorkBuddy 数据目录配置不是绝对路径（{name}）：{text}"
+                    ));
+                }
+            }
+        }
+        Ok(roots
+            .get(variant)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| variant.data_root_at(home)))
+    });
+    match resolved {
+        Ok(root) => root,
+        Err(error) => {
+            eprintln!("[config] failed to load custom WorkBuddy data roots: {error}");
+            super::super::paths::store_dir_at(home)
+                .join("invalid-workbuddy-data-root-config")
+                .join(variant.as_str())
+        }
+    }
 }
 
 pub fn save_workbuddy_data_root(
@@ -342,5 +397,68 @@ mod tests {
         let error = validate_workbuddy_data_root(&root).unwrap_err();
         assert!(error.contains("sessions"));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn resolve_data_root_defaults_to_variant_root_without_config() {
+        let home = std::env::temp_dir().join(format!("wb-data-root-resolve-{}", Uuid::new_v4()));
+        fs::create_dir_all(&home).unwrap();
+        assert_eq!(
+            resolve_workbuddy_data_root_at(&home, WbVariant::Cn),
+            WbVariant::Cn.data_root_at(&home)
+        );
+        assert_eq!(
+            resolve_workbuddy_data_root_at(&home, WbVariant::Ai),
+            WbVariant::Ai.data_root_at(&home)
+        );
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn resolve_data_root_uses_saved_per_variant_preference() {
+        let home = std::env::temp_dir().join(format!("wb-data-root-resolve-{}", Uuid::new_v4()));
+        let store = super::super::super::paths::store_dir_at(&home);
+        fs::create_dir_all(&store).unwrap();
+        let custom_cn = home.join("custom-cn-root");
+        fs::write(
+            store.join(FILE_NAME),
+            serde_json::to_string(&WorkBuddyDataRoots {
+                cn: Some(custom_cn.to_string_lossy().into_owned()),
+                ai: None,
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            resolve_workbuddy_data_root_at(&home, WbVariant::Cn),
+            custom_cn
+        );
+        // 未保存的档位仍落到默认根，不串档。
+        assert_eq!(
+            resolve_workbuddy_data_root_at(&home, WbVariant::Ai),
+            WbVariant::Ai.data_root_at(&home)
+        );
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn resolve_data_root_fails_closed_on_corrupt_or_relative_config() {
+        let home = std::env::temp_dir().join(format!("wb-data-root-resolve-{}", Uuid::new_v4()));
+        let store = super::super::super::paths::store_dir_at(&home);
+        fs::create_dir_all(&store).unwrap();
+        let config = store.join(FILE_NAME);
+        for bad in ["{not json", r#"{"cn":"relative/path"}"#] {
+            fs::write(&config, bad).unwrap();
+            for variant in WbVariant::ALL {
+                let root = resolve_workbuddy_data_root_at(&home, variant);
+                assert!(
+                    root.starts_with(store.join("invalid-workbuddy-data-root-config")),
+                    "损坏/非法配置必须 fail-closed（{variant:?} -> {}）",
+                    root.display()
+                );
+                assert_ne!(root, variant.data_root_at(&home), "不得静默回退默认数据根");
+            }
+        }
+        fs::remove_dir_all(home).unwrap();
     }
 }

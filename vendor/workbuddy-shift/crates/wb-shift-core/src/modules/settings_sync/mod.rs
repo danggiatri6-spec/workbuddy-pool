@@ -61,8 +61,8 @@ impl SettingsSyncContext {
         Self {
             accounts: account::load_accounts(),
             store_root: store_dir(),
-            cn_root: WbVariant::Cn.data_root(),
-            ai_root: WbVariant::Ai.data_root(),
+            cn_root: crate::modules::config::resolve_workbuddy_data_root(WbVariant::Cn),
+            ai_root: crate::modules::config::resolve_workbuddy_data_root(WbVariant::Ai),
         }
     }
 

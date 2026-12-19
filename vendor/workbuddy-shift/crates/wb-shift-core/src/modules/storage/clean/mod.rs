@@ -59,7 +59,7 @@ impl CleanContext {
         Self {
             roots,
             variant,
-            data_root: variant.data_root(),
+            data_root: crate::modules::config::resolve_workbuddy_data_root(variant),
             client_running: client_running(variant),
         }
     }

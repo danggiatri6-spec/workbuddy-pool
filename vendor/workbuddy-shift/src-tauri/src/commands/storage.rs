@@ -75,7 +75,11 @@ pub async fn storage_sessions(variant: Option<String>) -> Result<Value, String> 
     let variant = WbVariant::parse(variant.as_deref());
     tauri::async_runtime::spawn_blocking(move || {
         let roots = StorageRoots::resolve();
-        storage::sessions_payload(&roots, variant, &variant.data_root())
+        storage::sessions_payload(
+            &roots,
+            variant,
+            &wb_shift_core::modules::config::resolve_workbuddy_data_root(variant),
+        )
     })
     .await
     .map_err(|error| error.to_string())
@@ -106,7 +110,11 @@ pub async fn storage_clean(
 pub async fn storage_trash(variant: Option<String>) -> Result<Value, String> {
     let variant = WbVariant::parse(variant.as_deref());
     tauri::async_runtime::spawn_blocking(move || {
-        storage::trash_payload(&StorageRoots::resolve(), variant, &variant.data_root())
+        storage::trash_payload(
+            &StorageRoots::resolve(),
+            variant,
+            &wb_shift_core::modules::config::resolve_workbuddy_data_root(variant),
+        )
     })
     .await
     .map_err(|error| error.to_string())
@@ -159,7 +167,12 @@ pub async fn storage_revalidate(variant: Option<String>, targets: Value) -> Resu
     let variant = WbVariant::parse(variant.as_deref());
     tauri::async_runtime::spawn_blocking(move || {
         let roots = StorageRoots::resolve();
-        storage::revalidate(&roots, variant, &variant.data_root(), &targets)
+        storage::revalidate(
+            &roots,
+            variant,
+            &wb_shift_core::modules::config::resolve_workbuddy_data_root(variant),
+            &targets,
+        )
     })
     .await
     .map_err(|error| error.to_string())?

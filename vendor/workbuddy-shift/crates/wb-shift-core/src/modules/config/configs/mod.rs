@@ -83,7 +83,8 @@ pub use credential::{
 };
 pub use data_roots::{
     clear_workbuddy_data_root, discover_workbuddy_data_roots, load_workbuddy_data_roots,
-    save_workbuddy_data_root, validate_workbuddy_data_root, WorkBuddyDataRoots,
+    resolve_workbuddy_data_root, save_workbuddy_data_root, validate_workbuddy_data_root,
+    WorkBuddyDataRoots,
 };
 // 桌面端本机偏好（closeToTray）：仅桌面宿主消费，不进设置包、不上云。
 pub use desktop::{

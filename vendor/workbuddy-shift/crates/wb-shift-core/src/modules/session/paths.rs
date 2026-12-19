@@ -48,22 +48,8 @@ impl SessionPaths {
     pub fn for_variant(variant: WbVariant) -> Self {
         // The user-selected per-variant root is the single source for all session operations
         // (listing, copy, sync and snapshot), not merely an export-time override.
-        let data_root = match crate::modules::config::load_workbuddy_data_roots() {
-            Ok(roots) => roots
-                .get(variant)
-                .map(PathBuf::from)
-                .unwrap_or_else(|| variant.data_root()),
-            Err(error) => {
-                // Never silently fall back to the default account root when a saved
-                // custom-root preference cannot be read. That could expose or mutate
-                // the wrong WorkBuddy installation. Use a deliberately unavailable
-                // sentinel path so normal operations fail closed until settings are fixed.
-                eprintln!("[session] failed to load custom WorkBuddy data roots: {error}");
-                store_dir()
-                    .join("invalid-workbuddy-data-root-config")
-                    .join(variant.as_str())
-            }
-        };
+        // Fail-closed behaviour lives in `resolve_workbuddy_data_root`.
+        let data_root = crate::modules::config::resolve_workbuddy_data_root(variant);
         Self {
             store_root: store_dir(),
             data_root,
@@ -228,7 +214,7 @@ impl SessionPaths {
 
 /// 客户端数据根下的会话数据库（按档位取根）。
 pub fn workbuddy_db_path(variant: WbVariant) -> PathBuf {
-    variant.data_root().join("workbuddy.db")
+    crate::modules::config::resolve_workbuddy_data_root(variant).join("workbuddy.db")
 }
 
 /// 映射库文件名解析：`edge-sync-mapping.db` 记 0，`edge-sync-mapping-vN.db` 记 N
