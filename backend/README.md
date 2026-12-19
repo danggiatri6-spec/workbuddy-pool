@@ -9,7 +9,7 @@ It deliberately does not modify WorkBuddy's live databases, credentials, auth fi
 From the repository root:
 
 ```bash
-python -m unittest discover -s tests -v
+PYTHONPATH=backend python -m unittest discover -s tests -v
 ```
 
 This is an initial storage/sync foundation, not yet a WorkBuddy filesystem adapter or user-facing app.
