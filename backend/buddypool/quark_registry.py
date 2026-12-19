@@ -310,28 +310,42 @@ class SharedQuarkRegistry:
 
     def list_accessible_sessions(
         self, requesting_account_id: str, owner_account_id: Optional[str] = None,
+        search: Optional[str] = None, limit: int = 100, offset: int = 0,
     ) -> list[SharedSessionRecord]:
-        """List shared sessions for any registered requester, optionally by owner."""
+        """Search/list shared sessions with stable pagination for any registered account."""
         requester = self._require_id(requesting_account_id, "requesting_account_id")
         owner = self._require_id(owner_account_id, "owner_account_id") if owner_account_id else None
+        if not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        if not isinstance(offset, int) or offset < 0:
+            raise ValueError("offset must be a non-negative integer")
+        term = search.strip() if isinstance(search, str) else ""
+        if len(term) > 256:
+            raise ValueError("search must be at most 256 characters")
         with self._connect() as conn:
             if not conn.execute(
                 "SELECT 1 FROM workbuddy_account_bindings WHERE workbuddy_account_id = ?",
                 (requester,),
             ).fetchone():
                 raise KeyError(f"Unknown WorkBuddy account: {requester}")
+            clauses = []
+            params = []
+            if owner:
+                clauses.append("owner_account_id = ?")
+                params.append(owner)
+            if term:
+                escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                clauses.append("title LIKE ? ESCAPE '\\'")
+                params.append(f"%{escaped}%")
             query = """
                 SELECT record_id, owner_account_id, source_session_id, title,
                        content_ref, updated_at
                 FROM shared_session_index
             """
-            if owner:
-                rows = conn.execute(
-                    query + " WHERE owner_account_id = ? ORDER BY updated_at DESC",
-                    (owner,),
-                ).fetchall()
-            else:
-                rows = conn.execute(query + " ORDER BY updated_at DESC").fetchall()
+            if clauses:
+                query += " WHERE " + " AND ".join(clauses)
+            query += " ORDER BY updated_at DESC, record_id LIMIT ? OFFSET ?"
+            rows = conn.execute(query, (*params, limit, offset)).fetchall()
         return [SharedSessionRecord(
             row["record_id"], row["owner_account_id"], row["source_session_id"],
             row["title"], row["content_ref"], row["updated_at"],
