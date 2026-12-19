@@ -110,7 +110,54 @@ pub fn validate_workbuddy_data_root(path: &Path) -> Result<(), String> {
     if !columns.contains("id") || !columns.contains("deleted_at") {
         return Err("sessions 表缺少 id 或 deleted_at 字段".to_string());
     }
+
+    let body_ids = collect_jsonl_ids(&projects, 0)?;
+    let mut statement = connection
+        .prepare("SELECT id FROM sessions WHERE deleted_at IS NULL")
+        .map_err(|e| format!("读取 WorkBuddy 会话索引失败：{e}"))?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, Option<String>>(0))
+        .map_err(|e| format!("查询 WorkBuddy 会话索引失败：{e}"))?;
+    let mut missing = 0usize;
+    for row in rows {
+        let id = row.map_err(|e| format!("读取 WorkBuddy 会话记录失败：{e}"))?;
+        if let Some(id) = id.filter(|id| !id.is_empty()) {
+            if !body_ids.contains(id.as_str()) {
+                missing += 1;
+            }
+        }
+    }
+    if missing > 0 {
+        return Err(format!("数据目录不完整：有 {missing} 条未删除会话缺少 JSONL 正文"));
+    }
     Ok(())
+}
+
+/// Enumerate JSONL IDs only inside the selected projects tree; do not follow symlinks.
+fn collect_jsonl_ids(directory: &Path, depth: usize) -> Result<HashSet<String>, String> {
+    if depth > 8 {
+        return Err("WorkBuddy projects 目录层级异常，拒绝继续扫描".to_string());
+    }
+    let mut ids = HashSet::new();
+    let entries = fs::read_dir(directory).map_err(|e| format!("读取 projects 目录失败：{e}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("读取 projects 条目失败：{e}"))?;
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|e| format!("读取 projects 条目属性失败：{e}"))?;
+        if metadata.file_type().is_symlink() {
+            return Err("projects 目录中包含符号链接，拒绝使用该数据目录".to_string());
+        }
+        if metadata.is_dir() {
+            ids.extend(collect_jsonl_ids(&path, depth + 1)?);
+        } else if metadata.is_file() && path.extension().is_some_and(|ext| ext == "jsonl") {
+            let file = fs::File::open(&path).map_err(|e| format!("会话正文不可读：{e}"))?;
+            drop(file);
+            if let Some(stem) = path.file_stem().and_then(|value| value.to_str()) {
+                ids.insert(stem.to_string());
+            }
+        }
+    }
+    Ok(ids)
 }
 
 /// Discover only documented/default locations and explicit environment overrides; never scan whole disks.
