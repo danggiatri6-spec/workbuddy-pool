@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>BuddyCheck · WorkBuddy 签到中心</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">B</span><span><b>BuddyCheck</b><small>WORKBUDDY CHECK-IN</small></span></a>
+      <nav>
+        <a class="nav-item active" href="#dashboard">▦ <span>总览</span></a>
+        <a class="nav-item" href="#accounts">◎ <span>账号管理</span></a>
+        <a class="nav-item" href="#history">◷ <span>签到记录</span></a>
+        <a class="nav-item" href="#settings">⚙ <span>设置</span></a>
+      </nav>
+      <div class="sidebar-note"><span class="dot"></span> 本地模式 <small>账号资料仅保存在当前浏览器</small></div>
+      <div class="sidebar-footer">BuddyCheck · Preview 0.1.0</div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><p class="eyebrow">WORKSPACE / CN</p><h1>签到中心</h1></div><div class="top-actions"><span id="todayLabel" class="today"></span><button id="exportBtn" class="btn ghost">导出备份</button><button id="addAccountTop" class="btn primary">＋ 添加账号</button></div></header>
+      <section id="dashboard" class="view">
+        <div class="welcome"><div><p class="eyebrow light">DAILY OVERVIEW</p><h2>让每日签到更有条理。</h2><p>集中管理 WorkBuddy 国内版账号，记录签到状态与积分变化。</p></div><div class="welcome-icon">✓</div></div>
+        <div class="stats">
+          <article class="stat-card"><span>管理账号</span><strong id="statAccounts">0</strong><small>已添加账号</small></article>
+          <article class="stat-card"><span>今日已签到</span><strong id="statDone">0</strong><small id="statDoneSub">等待记录</small></article>
+          <article class="stat-card"><span>待签到</span><strong id="statPending">0</strong><small>需要你确认状态</small></article>
+          <article class="stat-card"><span>累计记录积分</span><strong id="statPoints">0</strong><small>以手动登记为准</small></article>
+        </div>
+        <div class="section-head"><div><h3>今日账号状态</h3><p>每日状态按账号分别记录</p></div><button class="text-btn" data-nav="accounts">管理账号 →</button></div>
+        <div id="todayAccounts" class="account-grid"></div>
+        <div class="section-head"><div><h3>最近签到记录</h3><p>最近 7 条记录</p></div><button class="text-btn" data-nav="history">查看全部 →</button></div>
+        <div id="recentLogs" class="table-wrap"></div>
+      </section>
+      <section id="accounts" class="view hidden">
+        <div class="section-head"><div><h3>账号管理</h3><p>这里只保存账号备注，不收集密码、Cookie 或 Token。</p></div><button id="addAccount" class="btn primary">＋ 添加账号</button></div>
+        <div class="toolbar"><input id="accountSearch" class="search" placeholder="搜索账号名称或备注…"><select id="accountFilter"><option value="all">全部账号</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select></div>
+        <div id="allAccounts" class="account-grid"></div>
+      </section>
+      <section id="history" class="view hidden">
+        <div class="section-head"><div><h3>签到记录</h3><p>查看每日状态、积分和备注</p></div><button id="clearHistory" class="btn ghost danger">清空记录</button></div>
+        <div id="allLogs" class="table-wrap"></div>
+      </section>
+      <section id="settings" class="view hidden">
+        <div class="section-head"><div><h3>设置</h3><p>本地提醒与数据备份</p></div></div>
+        <div class="settings-card">
+          <label class="setting-row"><span><b>每日提醒</b><small>浏览器保持打开时，按本地时间提醒你检查签到。</small></span><input id="reminderEnabled" type="checkbox"></label>
+          <label class="setting-row"><span><b>提醒时间</b><small>使用当前设备的本地时区。</small></span><input id="reminderTime" type="time" value="09:00"></label>
+          <div class="setting-actions"><button id="saveSettings" class="btn primary">保存设置</button><button id="notifyTest" class="btn ghost">测试通知</button></div>
+        </div>
+        <div class="settings-card">
+          <h3>数据管理</h3><p class="muted">账号名称、签到记录和设置保存在当前浏览器的本地存储中。清理浏览器数据会删除这些资料，请定期导出备份。</p>
+          <div class="setting-actions"><button id="importBtn" class="btn ghost">导入备份</button><button id="exportBtn2" class="btn ghost">导出备份</button><input id="importFile" type="file" accept="application/json" hidden></div>
+        </div>
+        <div class="notice"><b>自动签到说明</b><p>GitHub Pages 只托管静态页面，不能安全保存账号凭证或直接运行签到任务。当前版本提供账号管理、状态记录与提醒。接入真正的自动执行器前，必须确认 WorkBuddy 官方允许的授权方式和接口；本应用不会读取或上传登录凭证。</p></div>
+      </section>
+      <footer>BuddyCheck · 独立的 WorkBuddy 国内版签到管理模块</footer>
+    </main>
+  </div>
+  <dialog id="accountDialog">
+    <form method="dialog" id="accountForm" class="dialog-form">
+      <div class="dialog-head"><div><p class="eyebrow">ACCOUNT PROFILE</p><h2 id="dialogTitle">添加账号</h2></div><button class="icon-btn" value="cancel" aria-label="关闭">×</button></div>
+      <input id="editId" type="hidden">
+      <label>账号显示名称<input id="accountName" maxlength="60" required placeholder="例如：WorkBuddy 主账号"></label>
+      <label>备注（可选）<input id="accountNote" maxlength="120" placeholder="例如：个人工作账号"></label>
+      <label class="check-label"><input id="accountEnabled" type="checkbox" checked> 启用此账号</label>
+      <p class="form-hint">不要在这里填写密码、Cookie、Access Token 或 Refresh Token。</p>
+      <div class="dialog-actions"><button class="btn ghost" value="cancel">取消</button><button id="saveAccount" class="btn primary" value="default">保存账号</button></div>
+    </form>
+  </dialog>
+  <dialog id="logDialog">
+    <form method="dialog" id="logForm" class="dialog-form">
+      <div class="dialog-head"><div><p class="eyebrow">CHECK-IN RECORD</p><h2>登记签到结果</h2></div><button class="icon-btn" value="cancel">×</button></div>
+      <input id="logAccountId" type="hidden">
+      <label>签到日期<input id="logDate" type="date" required></label>
+      <label>状态<select id="logStatus"><option value="success">已签到</option><option value="pending">待签到</option><option value="failed">失败 / 未完成</option></select></label>
+      <label>本次积分（可选）<input id="logPoints" type="number" min="0" step="1" placeholder="例如 100"></label>
+      <label>备注（可选）<input id="logNote" maxlength="160" placeholder="补充说明"></label>
+      <div class="dialog-actions"><button class="btn ghost" value="cancel">取消</button><button id="saveLog" class="btn primary" value="default">保存记录</button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
