@@ -10,7 +10,7 @@
   const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const latest = (id, date=today()) => state.logs.find(x => x.accountId===id && x.date===date);
   const statusText = (s) => ({success:"已签到",pending:"待签到",failed:"未完成"}[s] || "待签到");
-  const statusPill = (s) => '<span class="pill '+(s||"pending")+'">'+statusText(s||"pending")+'</span>';
+  const statusPill = (s) => { const safe = ["success","pending","failed","disabled"].includes(s) ? s : "pending"; return '<span class="pill '+safe+'">'+statusText(safe)+'</span>'; };
   function toast(msg){const el=$("toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2300);}
   function render(){
     const enabled=state.accounts.filter(a=>a.enabled);
@@ -69,13 +69,13 @@
   $("saveSettings").onclick=()=>{state.settings={reminderEnabled:$("reminderEnabled").checked,reminderTime:$("reminderTime").value||"09:00"};save();render();toast("提醒设置已保存");};
   $("notifyTest").onclick=async()=>{if(!("Notification"in window)){toast("当前浏览器不支持通知");return;}const p=await Notification.requestPermission();if(p==="granted")new Notification("BuddyCheck 提醒",{body:"这是签到提醒测试。"});else toast("请在浏览器设置中允许通知");};
   $("importBtn").onclick=()=>$("importFile").click();
-  $("importFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.schema!=="buddycheck.v1"||!Array.isArray(d.accounts)||!Array.isArray(d.logs))throw Error("格式不正确");if(!confirm("导入将覆盖当前浏览器中的账号和记录，是否继续？"))return;state={accounts:d.accounts,logs:d.logs,settings:d.settings||{reminderEnabled:false,reminderTime:"09:00"}};save();render();toast("备份已导入");}catch(err){alert("导入失败："+err.message);}finally{e.target.value="";}};
+  $("importFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.schema!=="buddycheck.v1"||!Array.isArray(d.accounts)||!Array.isArray(d.logs))throw Error("格式不正确"); if(d.accounts.some(x=>!x||typeof x.id!=="string"||typeof x.name!=="string"||typeof x.enabled!=="boolean")||d.logs.some(x=>!x||typeof x.accountId!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(x.date)||!["success","pending","failed"].includes(x.status)||!Number.isFinite(Number(x.points||0))||Number(x.points||0)<0))throw Error("备份中包含无效账号或记录");if(!confirm("导入将覆盖当前浏览器中的账号和记录，是否继续？"))return;state={accounts:d.accounts,logs:d.logs,settings:d.settings||{reminderEnabled:false,reminderTime:"09:00"}};save();render();toast("备份已导入");}catch(err){alert("导入失败："+err.message);}finally{e.target.value="";}};
   function reminderLoop(){
     if(!state.settings.reminderEnabled||!("Notification"in window)||Notification.permission!=="granted")return;
     const now=new Date(),[h,m]=(state.settings.reminderTime||"09:00").split(":").map(Number);
     const stamp=today();if(now.getHours()===h&&now.getMinutes()===m&&localStorage.getItem("buddycheck.lastReminder")!==stamp){localStorage.setItem("buddycheck.lastReminder",stamp);new Notification("BuddyCheck 每日签到提醒",{body:"记得检查 WorkBuddy 各账号的今日签到状态。"});}
   }
-  if("Notification"in window&&state.settings.reminderEnabled&&Notification.permission==="default")Notification.requestPermission().catch(()=>{});
+  
   setInterval(reminderLoop,30000);
   if(location.hash)navigate(location.hash.slice(1));render();
 })();
