@@ -1,0 +1,67 @@
+name: BuddyCheck validation
+
+on:
+  pull_request:
+    paths:
+      - "apps/buddycheck/**"
+      - ".github/workflows/buddycheck-validation.yml"
+  push:
+    branches: [main, feature/buddycheck-web]
+    paths:
+      - "apps/buddycheck/**"
+      - ".github/workflows/buddycheck-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: node --check apps/buddycheck/app.js
+      - name: Validate static page assets and credential boundary
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import re
+
+          root = Path('apps/buddycheck')
+          html = (root / 'index.html').read_text(encoding='utf-8')
+          js = (root / 'app.js').read_text(encoding='utf-8')
+
+          class Assets(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.refs = []
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'script' and attrs.get('src'):
+                      self.refs.append(attrs['src'])
+                  if tag == 'link' and attrs.get('rel') == 'stylesheet' and attrs.get('href'):
+                      self.refs.append(attrs['href'])
+
+          parser = Assets()
+          parser.feed(html)
+          for ref in parser.refs:
+              if ref.startswith(('https://', 'http://', '/')):
+                  continue
+              target = root / ref
+              if not target.is_file():
+                  raise SystemExit(f'Missing page asset: {ref}')
+          if not re.search(r'<html[^>]+lang=["\']zh-CN["\']', html):
+              raise SystemExit('Chinese document language is missing')
+          if 'localStorage' not in js or 'buddycheck.v1' not in js:
+              raise SystemExit('Expected browser-local data store is missing')
+          if re.search(r'<input[^>]+type=["\']password["\']', html, re.I):
+              raise SystemExit('Credential password input must not be added to this static app')
+          print('BuddyCheck static asset and credential-boundary checks passed.')
+          PY
