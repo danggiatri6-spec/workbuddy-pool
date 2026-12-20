@@ -38,6 +38,10 @@ The workflow at `.github/workflows/buddycheck-pages.yml` deploys this directory 
 - Never enter provider credentials into this static page.
 - Do not publish personal account identifiers or private check-in data in a public repository.
 
-## Scheduled reminder
+## Deployment workflow
 
-GitHub Actions can run a daily reminder workflow, but a scheduled workflow does not itself sign in to WorkBuddy. GitHub scheduled events run on the default branch and can be delayed during high load. See GitHub's workflow syntax documentation.
+`.github/workflows/buddycheck-pages.yml` publishes only `apps/buddycheck` to GitHub Pages when changes reach `main`, or when manually dispatched. Merge this feature branch into the repository's default branch, then set **Settings → Pages → Build and deployment → Source: GitHub Actions** if Pages is not already configured. The workflow deploys the static site only; it does not sign in, claim points, or run a background check-in.
+
+## Reminder behavior
+
+Browser notifications work only while the site is open in a supported browser and notification permission is granted. GitHub Pages cannot run a persistent browser reminder after the page is closed.
