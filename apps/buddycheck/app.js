@@ -9,7 +9,7 @@
   const save = () => localStorage.setItem(KEY, JSON.stringify(state));
   const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const latest = (id, date=today()) => state.logs.find(x => x.accountId===id && x.date===date);
-  const statusText = (s) => ({success:"已签到",pending:"待签到",failed:"未完成"}[s] || "待签到");
+  const statusText = (s) => ({success:"已签到",pending:"待签到",failed:"未完成",disabled:"已停用"}[s] || "待签到");
   const statusPill = (s) => { const safe = ["success","pending","failed","disabled"].includes(s) ? s : "pending"; return '<span class="pill '+safe+'">'+statusText(safe)+'</span>'; };
   function toast(msg){const el=$("toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2300);}
   function render(){
